@@ -103,7 +103,7 @@ export default function ScanQrLoginScreen() {
           <Text style={[styles.permissionText, { color: theme.text }]}>
             Televo needs camera access to scan a sign-in QR code.
           </Text>
-          <Button title="Allow Camera Access" onPress={() => void requestPermission()} />
+          <Button title="Continue" onPress={() => void requestPermission()} />
         </View>
       </SafeAreaView>
     );

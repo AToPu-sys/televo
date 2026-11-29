@@ -188,7 +188,7 @@ export default function ContactsScreen() {
               accessibilityRole="button"
               style={[styles.permissionButton, { backgroundColor: theme.accent }]}
             >
-              <Text style={styles.permissionButtonText}>{phone.permission === "denied" ? "Settings" : "Allow"}</Text>
+              <Text style={styles.permissionButtonText}>{phone.permission === "denied" ? "Settings" : "Continue"}</Text>
             </Pressable>
           </View>
         ) : null}

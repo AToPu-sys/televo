@@ -937,7 +937,7 @@ export default function ConversationScreen() {
     if (!user?.id) return;
     Alert.alert(
       "Report message",
-      "Tell us what's wrong. We review every report and act on it.",
+      "Choose what's wrong. Sending a report shares this message and the recent messages around it with our moderation, which uses an AI model run by Groq to check it. Secret Chats are never shared.",
       [
         ...REPORT_REASONS.map((reason) => ({
           text: reason.label,

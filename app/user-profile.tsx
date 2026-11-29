@@ -200,7 +200,7 @@ export default function UserProfileScreen() {
     if (!user?.id || !userId || userId === user.id) return;
     Alert.alert(
       "Report this person",
-      "Tell us what's wrong. We review your recent chats with them and act on it.",
+      "Choose what's wrong. Sending a report shares your recent messages with this person (regular chats only, never Secret Chats) with our moderation, which uses an AI model run by Groq to check them.",
       [
         ...REPORT_REASONS.map((reason) => ({
           text: reason.label,

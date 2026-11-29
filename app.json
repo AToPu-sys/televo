@@ -12,11 +12,11 @@
       "bundleIdentifier": "com.televo.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Televo uses your microphone for voice and video calls.",
-        "NSCameraUsageDescription": "Televo uses your camera for video calls.",
-        "NSPhotoLibraryUsageDescription": "Televo needs access to your photos so you can send them in chats.",
+        "NSMicrophoneUsageDescription": "Televo uses your microphone for voice and video calls and to record voice messages.",
+        "NSCameraUsageDescription": "Televo uses your camera for video calls and to scan the QR code when you sign in on a new device.",
+        "NSPhotoLibraryUsageDescription": "Televo accesses your photos so you can choose pictures and videos to send in chats or set as a profile photo.",
         "NSPhotoLibraryAddUsageDescription": "Televo saves photos and videos you download from chats to your library.",
-        "NSContactsUsageDescription": "Televo uses your contacts to find friends who already use Televo. Contacts are hashed before they are sent and are never stored in the clear.",
+        "NSContactsUsageDescription": "Televo checks your contacts to show which friends are already on Televo. Only scrambled (hashed) phone numbers leave your phone, and your address book is never uploaded.",
         "NSFaceIDUsageDescription": "Televo uses Face ID to unlock the app.",
         "UIBackgroundModes": [
           "audio",
@@ -24,7 +24,7 @@
           "remote-notification"
         ]
       },
-      "buildNumber": "108",
+      "buildNumber": "109",
       "associatedDomains": [
         "applinks:gettelevo.space",
         "webcredentials:gettelevo.space"
@@ -85,13 +85,13 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can send them in chats."
+          "photosPermission": "Televo accesses your photos so you can choose pictures and videos to send in chats or set as a profile photo."
         }
       ],
       [
         "expo-contacts",
         {
-          "contactsPermission": "Allow $(PRODUCT_NAME) to access your contacts to find friends who are already here."
+          "contactsPermission": "Televo checks your contacts to show which friends are already on Televo. Only scrambled (hashed) phone numbers leave your phone, and your address book is never uploaded."
         }
       ],
       [
@@ -110,7 +110,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Televo uses your camera to scan QR codes for signing in on a new device."
+          "cameraPermission": "Televo uses your camera for video calls and to scan the QR code when you sign in on a new device."
         }
       ],
       "expo-sqlite"
