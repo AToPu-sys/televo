@@ -2,15 +2,17 @@ import { endCallPip, onCallPipFailedToStart, startCallPip } from "expo-call-pip"
 import { addAudioRouteListener, getAudioRoutes, setAudioRoute, type AudioRoute } from "expo-speaker-toggle";
 import { TelevoCallView, isNativeCallScreenAvailable, type CallScreenAction } from "expo-televo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
-  Modal,
+  Keyboard,
   PanResponder,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -18,8 +20,22 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FullWindowOverlay } from "react-native-screens";
 
-import { TouchPassthrough } from "expo-touch-passthrough";
+import { bringCallOverlayToFront } from "expo-touch-passthrough";
+
+/** iOS: a plain subview of the window above everything (see the comment at
+ * CallOverlay's return). Android and web: FullWindowOverlay is just an
+ * unsized View there, so the call is an absolutely positioned layer over
+ * the whole app instead (GlobalCallOverlay is mounted after the navigator). */
+function CallLayer({ children }: { children: ReactNode }) {
+  if (Platform.OS === "ios") return <FullWindowOverlay>{children}</FullWindowOverlay>;
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.androidLayer]} pointerEvents="box-none">
+      {children}
+    </View>
+  );
+}
 import type { BridgeEvent, WebRtcBridgeHandle } from "./WebRtcBridge";
 import { WebRtcBridge } from "./WebRtcBridge";
 import type { CallState } from "../hooks/useCall";
@@ -483,6 +499,10 @@ export function CallOverlay({
   // Tapping the minimized widget restores full-screen — animate back out
   // before flipping `minimized`, so the full UI doesn't just snap in.
   const restoreFromMinimized = () => {
+    // Full screen covers the chat, so a keyboard left up from typing there
+    // must go first (it is a separate window above the app and would sit
+    // over the call controls).
+    Keyboard.dismiss();
     Animated.timing(minimizeAnim, {
       toValue: 0,
       duration: 200,
@@ -490,6 +510,35 @@ export function CallOverlay({
       easing: Easing.out(Easing.cubic),
     }).start(() => onMinimizedChange(false));
   };
+
+  // A call that ends while minimized just goes away: no full-screen "Call
+  // ended" over a chat the person is typing in. Remembered from the last
+  // live phase, because useCallManager clears `minimized` on "ended".
+  const endedFromMinimizedRef = useRef(false);
+  if (state.phase !== "ended" && state.phase !== "idle") endedFromMinimizedRef.current = minimized;
+  const hideEndedScreen = state.phase === "ended" && endedFromMinimizedRef.current;
+
+  // Whenever the call is full screen: no keyboard over the controls, and
+  // the overlay above any sheet opened while the call was minimized.
+  const fullScreenPhase = state.phase !== "idle" && state.phase !== "ended";
+  useEffect(() => {
+    if (minimized || !fullScreenPhase) return;
+    Keyboard.dismiss();
+    bringCallOverlayToFront();
+  }, [minimized, fullScreenPhase]);
+
+  // Android back button while the call fills the screen: minimize it (like
+  // the swipe down) instead of navigating the screens hidden underneath.
+  // While ringing, the call must be answered or declined, so back does
+  // nothing.
+  useEffect(() => {
+    if (minimized || !fullScreenPhase) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (minimizeEligible) handleNativeAction("minimize");
+      return true;
+    });
+    return () => sub.remove();
+  });
 
   // Which corner the minimized video thumbnail rests in — separate from
   // the green bar, which always stays at the top (see minimizedTargetTranslate's
@@ -754,33 +803,27 @@ export function CallOverlay({
   // so it can load and request permissions without covering the
   // Accept/Decline buttons.
 
-  // A plain View, however high its zIndex, can never render above the iOS
-  // software keyboard — the keyboard is a native UIKit layer outside React
-  // Native's own view hierarchy. That left an incoming call unanswerable
-  // whenever the keyboard was open: it visually sat on top of (or ate the
-  // touches meant for) the Accept/Decline buttons. A native Modal renders in
-  // its own window above the keyboard, so it always gets touches.
+  // The call is drawn in react-native-screens' FullWindowOverlay rather
+  // than a <Modal>. A Modal is a presented view controller: while minimized
+  // it still sat over the chat, so the chat's text field could not get the
+  // keyboard ("I can minimize but can't type"), and dismissing it when the
+  // call ended ran a UIKit presentation transition that crashed whenever a
+  // keyboard animation overlapped it (TestFlight crashes in builds 105 and
+  // 109: UIViewControllerBuiltinTransitionViewAnimator through
+  // UIKeyboardSceneDelegate). FullWindowOverlay is a plain subview of the
+  // window: no presentation, no transition, and touches that miss the call
+  // UI fall through to the app on their own (its container only claims a
+  // point one of its subviews claims). The keyboard, a separate window
+  // above the app, is dismissed whenever the call goes full screen (see the
+  // effect above). On Android FullWindowOverlay renders in place, and
+  // GlobalCallOverlay is mounted after the navigator in app/_layout.tsx,
+  // so the call still draws over every screen.
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent>
-      {/* TouchPassthrough is the Modal's one and only direct child (RN's
-          <Modal> asserts exactly one). Its job is narrow and load-bearing:
-          see expo-touch-passthrough's TouchPassthroughView.swift for the
-          full explanation, but in short — RN's pointerEvents="box-none"/
-          "none" (used correctly, throughout, everywhere below) only ever
-          controls native hit-testing INSIDE this Modal's own view tree. The
-          root content view UIKit creates to host that tree is a bare
-          UIView the Modal component itself doesn't control, and a bare
-          UIView's default hitTest claims any touch inside its bounds that
-          no subview claimed — silently re-absorbing the exact "nobody
-          wants this touch" signal box-none already correctly produced one
-          level down, which is why the chat screens underneath a minimized
-          call were completely frozen despite every pointerEvents prop here
-          being set correctly. TouchPassthrough patches that one gap by
-          giving this one root view the same box-none semantics every
-          ordinary RCTView already has, active only while minimized — the
-          full-screen call UI must keep owning every touch exactly as
-          before. */}
-      <TouchPassthrough passthroughEnabled={minimized} style={StyleSheet.absoluteFill}>
+    <CallLayer>
+      <View
+        style={[StyleSheet.absoluteFill, hideEndedScreen ? styles.hidden : null]}
+        pointerEvents={hideEndedScreen ? "none" : "box-none"}
+      >
       <View
         style={[
           StyleSheet.absoluteFill,
@@ -1231,7 +1274,7 @@ export function CallOverlay({
           />
         ) : null}
       </View>
-      </TouchPassthrough>
+      
       <ActionSheet
         visible={routeSheetOpen}
         onClose={() => setRouteSheetOpen(false)}
@@ -1243,7 +1286,8 @@ export function CallOverlay({
           onPress: () => chooseRoute(route),
         }))}
       />
-    </Modal>
+      </View>
+    </CallLayer>
   );
 }
 
@@ -1370,6 +1414,7 @@ function statusLabel(
 }
 
 const styles = StyleSheet.create({
+  androidLayer: { zIndex: 1000, elevation: 1000 },
   container: { zIndex: 1000, elevation: 1000 },
   content: { flex: 1, justifyContent: "space-between", paddingVertical: spacing.xxl },
   hidden: { opacity: 0 },

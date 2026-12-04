@@ -1,4 +1,4 @@
-import { requireNativeViewManager } from "expo-modules-core";
+import { requireNativeViewManager, requireOptionalNativeModule } from "expo-modules-core";
 import type { ComponentType, PropsWithChildren } from "react";
 import { Platform, View, type ViewProps } from "react-native";
 
@@ -73,4 +73,15 @@ export function TouchPassthrough({
       {children}
     </NativeTouchPassthroughView>
   );
+}
+
+const nativeModule =
+  Platform.OS === "ios"
+    ? requireOptionalNativeModule<{ bringCallOverlayToFront(): Promise<void> }>("TouchPassthrough")
+    : null;
+
+/** iOS: put the full-window call overlay back above any sheet that was
+ * presented after it. No-op on Android and on builds without the module. */
+export function bringCallOverlayToFront(): void {
+  void nativeModule?.bringCallOverlayToFront().catch(() => {});
 }

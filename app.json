@@ -24,7 +24,7 @@
           "remote-notification"
         ]
       },
-      "buildNumber": "109",
+      "buildNumber": "110",
       "associatedDomains": [
         "applinks:gettelevo.space",
         "webcredentials:gettelevo.space"
@@ -65,7 +65,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 107,
+      "versionCode": 108,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.WRITE_CONTACTS",

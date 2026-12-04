@@ -81,6 +81,9 @@ final class TelevoCallNativeView: ExpoView {
       if let controller = current as? UIViewController, controller !== host { return controller }
       responder = current.next
     }
-    return nil
+    // Inside react-native-screens' FullWindowOverlay the chain runs straight
+    // to the window with no controller on the way; the window's root
+    // controller is the right parent then (nothing is presented over it).
+    return window?.rootViewController
   }
 }

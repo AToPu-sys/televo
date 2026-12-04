@@ -23,6 +23,7 @@ import { MediaViewer, type MediaViewerItem } from "../../src/components/MediaVie
 import { MessageBubble } from "../../src/components/MessageBubble";
 import { useAuth } from "../../src/hooks/useAuth";
 import { blockUser, isUserBlocked } from "../../src/hooks/useBlockedUsers";
+import { MINIMIZED_BAR_BOTTOM } from "../../src/components/CallOverlay";
 import { useCallManager } from "../../src/hooks/useCallManager";
 import { useConversation } from "../../src/hooks/useConversation";
 import { MissingSessionKeyError, useE2ee } from "../../src/hooks/useE2ee";
@@ -271,7 +272,7 @@ export default function ConversationScreen() {
     user?.id,
     user?.user_metadata?.display_name as string | undefined
   );
-  const { placeCall, state: callState } = useCallManager();
+  const { placeCall, state: callState, minimized: callMinimized } = useCallManager();
   const callInProgress = callState.phase !== "idle" && callState.phase !== "ended";
   const voice = useVoiceRecorder(callInProgress);
   const cancelVoice = voice.cancel;
@@ -1171,7 +1172,11 @@ export default function ConversationScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        // While a call is minimized the whole app is pushed down by the call
+        // bar (app/_layout.tsx), and KeyboardAvoidingView measures itself
+        // relative to its parent, so it would under-count the overlap by
+        // exactly that height and leave the composer under the keyboard.
+        keyboardVerticalOffset={Platform.OS === "ios" && callMinimized ? MINIMIZED_BAR_BOTTOM : 0}
       >
         {keyChanged ? (
           <View style={[styles.keyChangedBanner, { backgroundColor: theme.danger }]}>

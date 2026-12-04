@@ -399,6 +399,16 @@ export function useCall(userId: string | undefined, peerPublicKey?: string | nul
   const restartStartedAtRef = useRef(0);
   const lastRestartRequestAtRef = useRef(0);
   const earlyRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Both restart budgets (ICE and network) are cumulative for the whole
+   * call — nothing used to replenish them. A long call on a flaky mobile
+   * network (the common case this app's STUN/TURN list is tuned for) can
+   * legitimately need a restart every few minutes; each one succeeds, but
+   * the shared counter only grows, so the NEXT blip after the 3rd/6th one
+   * ends the call outright even though every earlier recovery worked fine.
+   * Once truly connected for a stretch, the network has demonstrated it
+   * isn't the earlier problem anymore, so refund the budget. */
+  const restartBudgetResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const RESTART_BUDGET_RESET_MS = 25_000;
   /** Which ICE server set this call was built with (diagnostics). */
   const iceSourceRef = useRef<"server" | "fallback">("fallback");
   /** True while the call is recovering a dropped or changed network path. */
@@ -529,6 +539,10 @@ export function useCall(userId: string | undefined, peerPublicKey?: string | nul
     if (earlyRestartTimerRef.current) {
       clearTimeout(earlyRestartTimerRef.current);
       earlyRestartTimerRef.current = null;
+    }
+    if (restartBudgetResetTimerRef.current) {
+      clearTimeout(restartBudgetResetTimerRef.current);
+      restartBudgetResetTimerRef.current = null;
     }
     setReconnecting(false);
     setQuality(null);
@@ -1866,6 +1880,13 @@ export function useCall(userId: string | undefined, peerPublicKey?: string | nul
         sendSignal({ type: "ice-candidate", candidate: event.candidate });
       } else if (event.type === "connection-state") {
         trace("connection-state", event.state);
+        // The path broke again before the stability window (see
+        // restartBudgetResetTimerRef) elapsed — the earlier "connected" was
+        // too brief to prove the network is fine now, so don't refund.
+        if (event.state !== "connected" && restartBudgetResetTimerRef.current) {
+          clearTimeout(restartBudgetResetTimerRef.current);
+          restartBudgetResetTimerRef.current = null;
+        }
         // These were received and thrown away, so a call whose ICE never
         // connected (or that dropped mid-conversation) sat on "Connected"
         // forever with silence and no way out but a manual hangup.
@@ -1974,6 +1995,22 @@ export function useCall(userId: string | undefined, peerPublicKey?: string | nul
           // No audio-route re-assert here anymore — see the local-ready
           // handler's comment. Rebuilding the route at the exact moment
           // media starts flowing was actively harmful, not protective.
+
+          // Refund the restart budget after a real stretch of staying
+          // connected — see restartBudgetResetTimerRef above. Re-armed on
+          // every "connected" (a restart recovery lands here too), and
+          // cancelled the moment the path breaks again, so a call that
+          // bounces disconnected/connected rapidly never gets a refund mid-
+          // bounce — only a connection that actually held.
+          if (restartBudgetResetTimerRef.current) clearTimeout(restartBudgetResetTimerRef.current);
+          restartBudgetResetTimerRef.current = setTimeout(() => {
+            restartBudgetResetTimerRef.current = null;
+            if (iceRestartCountRef.current > 0 || networkRestartCountRef.current > 0) {
+              trace("restart-budget", "connection held — refunding restart budget");
+            }
+            iceRestartCountRef.current = 0;
+            networkRestartCountRef.current = 0;
+          }, RESTART_BUDGET_RESET_MS);
         }
       }
       if (event.type === "media-flowing") {
