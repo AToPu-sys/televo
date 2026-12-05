@@ -43,17 +43,24 @@ export function signIdentity(keys: IdentityKeys): Uint8Array {
   return sign(keys.signing.secretKey, INFO.identitySignature, keys.identity.publicKey);
 }
 
-export function createSignedPrekey(keys: IdentityKeys, id: number): SignedPrekey {
+/** What a signed prekey's signature covers: the key and the device it
+ * belongs to, so the server cannot present one device's key as another's. */
+const signedPrekeyMessage = (publicKey: Uint8Array, deviceId: number) => concat(publicKey, idBytes(deviceId));
+
+/** The id and the one-time flag are signed too, so the server cannot pass a
+ * last-resort key off as a one-time one or swap ids between keys. */
+const pqPrekeyMessage = (publicKey: Uint8Array, id: number, oneTime: boolean, deviceId: number) =>
+  concat(publicKey, idBytes(id), new Uint8Array([oneTime ? 1 : 0]), idBytes(deviceId));
+
+export function createSignedPrekey(keys: IdentityKeys, id: number, deviceId = 1): SignedPrekey {
   const keyPair = generateDhKeyPair();
-  return { id, keyPair, signature: sign(keys.signing.secretKey, INFO.signedPrekeySignature, keyPair.publicKey) };
+  return { id, keyPair, signature: sign(keys.signing.secretKey, INFO.signedPrekeySignature, signedPrekeyMessage(keyPair.publicKey, deviceId)) };
 }
 
-export async function createPqPrekey(keys: IdentityKeys, kem: Kem, id: number, oneTime: boolean): Promise<PqPrekey> {
+export async function createPqPrekey(keys: IdentityKeys, kem: Kem, id: number, oneTime: boolean, deviceId = 1): Promise<PqPrekey> {
   const keyPair = await kem.generateKeyPair();
-  // The id and the one-time flag are signed too, so the server cannot pass a
-  // last-resort key off as a one-time one or swap ids between keys.
-  const signed = concat(keyPair.publicKey, idBytes(id), new Uint8Array([oneTime ? 1 : 0]));
-  return { id, keyPair, signature: sign(keys.signing.secretKey, INFO.pqPrekeySignature, signed), oneTime };
+  const signature = sign(keys.signing.secretKey, INFO.pqPrekeySignature, pqPrekeyMessage(keyPair.publicKey, id, oneTime, deviceId));
+  return { id, keyPair, signature, oneTime };
 }
 
 export function createOneTimePrekeys(firstId: number, count: number): OneTimePrekey[] {
@@ -70,6 +77,8 @@ function idBytes(id: number): Uint8Array {
 
 /** What `claim_prekey_bundle` returns for one person: public keys only. */
 export type PrekeyBundle = {
+  /** Which of the person's devices these prekeys belong to (1 = the first). */
+  deviceId: number;
   identityKey: Uint8Array;
   signingKey: Uint8Array;
   identitySignature: Uint8Array;
@@ -82,9 +91,11 @@ export function bundleFor(
   keys: IdentityKeys,
   spk: SignedPrekey,
   pqpk: PqPrekey,
-  opk?: OneTimePrekey
+  opk?: OneTimePrekey,
+  deviceId = 1
 ): PrekeyBundle {
   return {
+    deviceId,
     identityKey: keys.identity.publicKey,
     signingKey: keys.signing.publicKey,
     identitySignature: signIdentity(keys),
@@ -102,12 +113,11 @@ export function verifyBundle(bundle: PrekeyBundle): void {
   if (!verify(signingKey, INFO.identitySignature, bundle.identityKey, bundle.identitySignature)) {
     throw new ProtocolError("identity key is not signed by the signing key");
   }
-  if (!verify(signingKey, INFO.signedPrekeySignature, bundle.signedPrekey.publicKey, bundle.signedPrekey.signature)) {
+  if (!verify(signingKey, INFO.signedPrekeySignature, signedPrekeyMessage(bundle.signedPrekey.publicKey, bundle.deviceId), bundle.signedPrekey.signature)) {
     throw new ProtocolError("signed prekey signature is invalid");
   }
   const pq = bundle.pqPrekey;
-  const pqSigned = concat(pq.publicKey, idBytes(pq.id), new Uint8Array([pq.oneTime ? 1 : 0]));
-  if (!verify(signingKey, INFO.pqPrekeySignature, pqSigned, pq.signature)) {
+  if (!verify(signingKey, INFO.pqPrekeySignature, pqPrekeyMessage(pq.publicKey, pq.id, pq.oneTime, bundle.deviceId), pq.signature)) {
     throw new ProtocolError("post-quantum prekey signature is invalid");
   }
 }

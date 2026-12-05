@@ -1,6 +1,6 @@
 // Televo Protocol v1: the building blocks. Every function here is a thin,
 // named wrapper over an audited library, so the protocol files read like the
-// specification (docs/televo-protocol/v1.md, section 3).
+// specification (docs/televo-protocol/README.md, section 3).
 
 import { xchacha20poly1305 } from "@noble/ciphers/chacha";
 import { hkdf } from "@noble/hashes/hkdf";

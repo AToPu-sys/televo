@@ -63,13 +63,22 @@ export async function saveDeviceKeys(userId: string, store: StoredDeviceKeys): P
 
 async function upload(userId: string, up: KeyUpload): Promise<void> {
   const tables = ["protocol_one_time_prekeys", "protocol_pq_prekeys", "protocol_signed_prekeys", "protocol_identity"] as const;
+  const device = up.deviceId;
   if (up.replaceAll) {
+    // Only this device's keys. The account identity is shared by all of the
+    // account's devices; only the first device ever replaces it.
     for (const table of tables) {
-      const { error } = await db.from(table).delete().eq("user_id", userId);
-      if (error) throw new Error(`${table}: ${error.message}`);
+      if (table === "protocol_identity") {
+        if (device !== 1) continue;
+        const { error } = await db.from(table).delete().eq("user_id", userId);
+        if (error) throw new Error(`${table}: ${error.message}`);
+      } else {
+        const { error } = await db.from(table).delete().eq("user_id", userId).eq("device_id", device);
+        if (error) throw new Error(`${table}: ${error.message}`);
+      }
     }
   }
-  if (up.identity) {
+  if (up.identity && device === 1) {
     const { error } = await db.from("protocol_identity").upsert({
       user_id: userId,
       identity_key: up.identity.identityKey,
@@ -81,15 +90,15 @@ async function upload(userId: string, up: KeyUpload): Promise<void> {
   }
   // Delete rotated keys before inserting, so the per-account limits never trip.
   if (up.deleteSignedPrekeyIds.length) {
-    await db.from("protocol_signed_prekeys").delete().eq("user_id", userId).in("key_id", up.deleteSignedPrekeyIds);
+    await db.from("protocol_signed_prekeys").delete().eq("user_id", userId).eq("device_id", device).in("key_id", up.deleteSignedPrekeyIds);
   }
   if (up.deletePqPrekeyIds.length) {
-    await db.from("protocol_pq_prekeys").delete().eq("user_id", userId).in("key_id", up.deletePqPrekeyIds);
+    await db.from("protocol_pq_prekeys").delete().eq("user_id", userId).eq("device_id", device).in("key_id", up.deletePqPrekeyIds);
   }
   const inserts: [string, Record<string, unknown>[]][] = [
-    ["protocol_signed_prekeys", up.signedPrekeys.map((k) => ({ user_id: userId, key_id: k.id, public_key: k.publicKey, signature: k.signature }))],
-    ["protocol_pq_prekeys", up.pqPrekeys.map((k) => ({ user_id: userId, key_id: k.id, public_key: k.publicKey, signature: k.signature, one_time: k.oneTime }))],
-    ["protocol_one_time_prekeys", up.oneTimePrekeys.map((k) => ({ user_id: userId, key_id: k.id, public_key: k.publicKey }))],
+    ["protocol_signed_prekeys", up.signedPrekeys.map((k) => ({ user_id: userId, device_id: device, key_id: k.id, public_key: k.publicKey, signature: k.signature }))],
+    ["protocol_pq_prekeys", up.pqPrekeys.map((k) => ({ user_id: userId, device_id: device, key_id: k.id, public_key: k.publicKey, signature: k.signature, one_time: k.oneTime }))],
+    ["protocol_one_time_prekeys", up.oneTimePrekeys.map((k) => ({ user_id: userId, device_id: device, key_id: k.id, public_key: k.publicKey }))],
   ];
   for (const [table, rows] of inserts) {
     for (let i = 0; i < rows.length; i += 25) {
@@ -111,12 +120,13 @@ export function syncProtocolKeys(userId: string, identity: { publicKey: string; 
   if (syncing) return syncing;
   syncing = (async () => {
     try {
-      const { data: counts, error } = await db.rpc("my_prekey_counts");
+      const existingStore = await loadDeviceKeys(userId);
+      const deviceId = existingStore?.deviceId ?? 1;
+      const { data: counts, error } = await db.rpc("my_prekey_counts", { p_device: deviceId });
       if (error || !counts) throw new Error(error?.message ?? "no counts");
       const server = counts as { hasIdentity: boolean; oneTime: number; pqOneTime: number };
-      const existing = await loadDeviceKeys(userId);
       const { store, upload: up } = await maintainDeviceKeys(
-        existing,
+        existingStore,
         { publicKey: naclUtil.decodeBase64(identity.publicKey), secretKey: naclUtil.decodeBase64(identity.secretKey) },
         server,
         jsKem

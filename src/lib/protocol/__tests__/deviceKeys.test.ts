@@ -28,6 +28,7 @@ function bundleFrom(store: StoredDeviceKeys, upload: Awaited<ReturnType<typeof m
   const pq = upload.pqPrekeys.find((k) => k.oneTime)!;
   const opk = upload.oneTimePrekeys[0];
   return {
+    deviceId: store.deviceId,
     identityKey: unb64(upload.identity!.identityKey),
     signingKey: unb64(upload.identity!.signingKey),
     identitySignature: unb64(upload.identity!.identitySignature),

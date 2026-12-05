@@ -25,8 +25,10 @@ const MAX_LOCAL_PQ_ONE_TIME = 200;
 type Pair = { publicKey: string; secretKey: string };
 
 export type StoredDeviceKeys = {
-  version: 1;
-  identityPublicKey: string; // must match the v0 profile key this store was made for
+  version: 2;
+  /** This device's number within the account (1 = the first device). */
+  deviceId: number;
+  identityPublicKey: string; // must match the account identity key this store was made for
   signing: Pair;
   signedPrekeys: (Pair & { id: number; signature: string; createdAt: number })[];
   pqPrekeys: (Pair & { id: number; signature: string; oneTime: boolean; createdAt: number })[];
@@ -36,6 +38,7 @@ export type StoredDeviceKeys = {
 
 /** Public rows to send to the server, and server rows to delete. */
 export type KeyUpload = {
+  deviceId: number;
   /** Delete every server row of this account first (new store, or the
    * server lost the identity): ids start over, so old rows would collide. */
   replaceAll: boolean;
@@ -61,7 +64,7 @@ export function identityKeysOf(store: StoredDeviceKeys, identity: DhKeyPair): Id
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function addSignedPrekey(store: StoredDeviceKeys, keys: IdentityKeys, now: number) {
-  const spk = createSignedPrekey(keys, store.nextId++);
+  const spk = createSignedPrekey(keys, store.nextId++, store.deviceId);
   const row = { id: spk.id, ...pair(spk.keyPair), signature: b64(spk.signature), createdAt: now };
   store.signedPrekeys.push(row);
   return { id: row.id, publicKey: row.publicKey, signature: row.signature };
@@ -70,7 +73,7 @@ async function addSignedPrekey(store: StoredDeviceKeys, keys: IdentityKeys, now:
 async function addPqPrekeys(store: StoredDeviceKeys, keys: IdentityKeys, kem: Kem, count: number, oneTime: boolean, now: number) {
   const added: KeyUpload["pqPrekeys"] = [];
   for (let i = 0; i < count; i++) {
-    const pq = await createPqPrekey(keys, kem, store.nextId++, oneTime);
+    const pq = await createPqPrekey(keys, kem, store.nextId++, oneTime, store.deviceId);
     const row = { id: pq.id, ...pair(pq.keyPair), signature: b64(pq.signature), oneTime, createdAt: now };
     store.pqPrekeys.push(row);
     added.push({ id: row.id, publicKey: row.publicKey, signature: row.signature, oneTime });
@@ -99,15 +102,30 @@ export async function maintainDeviceKeys(
   identity: DhKeyPair,
   server: ServerCounts,
   kem: Kem,
-  now: number = Date.now()
+  now: number = Date.now(),
+  options: { deviceId?: number; signing?: { publicKey: Uint8Array; secretKey: Uint8Array } } = {}
 ): Promise<{ store: StoredDeviceKeys; upload: KeyUpload }> {
   const identityPublicKey = b64(identity.publicKey);
-  const fresh = !existing || existing.identityPublicKey !== identityPublicKey;
+  const deviceId = options.deviceId ?? existing?.deviceId ?? 1;
+  // Version 1 stores signed prekeys without the device id: start over.
+  const fresh =
+    !existing || existing.version !== 2 || existing.identityPublicKey !== identityPublicKey || existing.deviceId !== deviceId;
   const store: StoredDeviceKeys = fresh
-    ? { version: 1, identityPublicKey, signing: pair(generateSigningKeyPair()), signedPrekeys: [], pqPrekeys: [], oneTimePrekeys: [], nextId: 1 }
+    ? {
+        version: 2,
+        deviceId,
+        identityPublicKey,
+        // A linked device receives the account's signing key; the first device makes it.
+        signing: pair(options.signing ?? (existing?.identityPublicKey === identityPublicKey && existing?.signing ? raw(existing.signing) : generateSigningKeyPair())),
+        signedPrekeys: [],
+        pqPrekeys: [],
+        oneTimePrekeys: [],
+        nextId: 1,
+      }
     : JSON.parse(JSON.stringify(existing));
   const keys = identityKeysOf(store, identity);
   const upload: KeyUpload = {
+    deviceId: store.deviceId,
     replaceAll: false,
     identity: null,
     signedPrekeys: [],
