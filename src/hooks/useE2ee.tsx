@@ -31,6 +31,7 @@ import {
   type SignalEnvelope,
 } from "../lib/e2e";
 import { readSharedSessionKey, shareSessionKeyWithNotifications } from "../lib/notificationKeys";
+import { syncProtocolKeys } from "../lib/protocolKeys";
 import { supabase } from "../lib/supabase";
 
 /** Thrown by encryptForConversation when this device has no session key for
@@ -210,6 +211,10 @@ export function E2eeProvider({
             .update({ e2e_public_key: pair.publicKey, e2e_kyber_public_key: pair.kyberPublicKey })
             .eq("id", userId);
         }
+        // Televo Protocol v1 keys (not used for messages yet). In the
+        // background: a first launch generates ML-KEM keys, which takes a
+        // moment, and nothing here may delay the app or fail it.
+        if (Platform.OS !== "web" && active) void syncProtocolKeys(userId, pair);
       } catch (error) {
         console.error("[E2eeProvider] initialization failed:", error);
       } finally {

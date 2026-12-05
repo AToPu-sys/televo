@@ -4,3 +4,4 @@ export * from "./pqxdh";
 export * from "./ratchet";
 export * from "./session";
 export { PROTOCOL_NAME } from "./primitives";
+export * from "./deviceKeys";

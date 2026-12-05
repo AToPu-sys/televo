@@ -56,6 +56,29 @@ export function wipe(...arrays: (Uint8Array | null | undefined)[]): void {
 
 export const randomBytes = (n: number): Uint8Array => nacl.randomBytes(n);
 
+// ---------------------------------------------------------------- padding
+
+/** Message lengths are rounded up so the server cannot tell "ok" from a long
+ * letter (specification, section 7.4): to 64, 128, 256, 512 or 1024 bytes,
+ * then to the next multiple of 1024. ISO/IEC 7816-4 style: 0x80, then zeros. */
+export function padPlaintext(data: Uint8Array): Uint8Array {
+  const needed = data.length + 1;
+  let size = 64;
+  while (size < needed && size < 1024) size *= 2;
+  if (size < needed) size = Math.ceil(needed / 1024) * 1024;
+  const out = new Uint8Array(size);
+  out.set(data);
+  out[data.length] = 0x80;
+  return out;
+}
+
+export function unpadPlaintext(padded: Uint8Array): Uint8Array | null {
+  let i = padded.length - 1;
+  while (i >= 0 && padded[i] === 0) i--;
+  if (i < 0 || padded[i] !== 0x80) return null;
+  return padded.slice(0, i);
+}
+
 // ---------------------------------------------------------------- X25519
 
 export type DhKeyPair = { publicKey: Uint8Array; secretKey: Uint8Array };

@@ -19,7 +19,9 @@ import {
   hex,
   kdfChain,
   kdfRoot,
+  padPlaintext,
   sha256Bytes,
+  unpadPlaintext,
   unb64,
   utf8,
   wipe,
@@ -185,7 +187,7 @@ export function encrypt(current: RatchetState, plaintext: string): { state: Ratc
   state.sentSincePq += 1;
 
   const ad = concat(unb64(state.associatedData), encodeHeader(header));
-  const ciphertext = aeadSeal(messageKey, utf8(plaintext), ad);
+  const ciphertext = aeadSeal(messageKey, padPlaintext(utf8(plaintext)), ad);
   wipe(messageKey);
 
   const message: WireMessage = { v: 1, h: header, c: b64(ciphertext) };
@@ -290,8 +292,9 @@ export async function decrypt(
   }
 
   const ad = concat(unb64(state.associatedData), encodeHeader(h));
-  const opened = aeadOpen(messageKey, unb64(message.c), ad);
+  const decrypted = aeadOpen(messageKey, unb64(message.c), ad);
   wipe(messageKey);
+  const opened = decrypted ? unpadPlaintext(decrypted) : null;
   if (!opened) throw new ProtocolError("message failed to decrypt");
 
   state.initial = null; // a reply arrived, so the other side has the handshake

@@ -22,9 +22,11 @@ import {
   type SignedPrekey,
   type WireMessage,
 } from "..";
-import { hex, hkdfSha256, unb64 } from "../primitives";
+import { hex, hkdfSha256, padPlaintext, unb64, unpadPlaintext, utf8 } from "../primitives";
 
 jest.setTimeout(60_000);
+
+const CHAT = "7f9c2c1e-5b6a-4f0e-9d7a-3c1b2a4e5f60";
 
 type Party = { keys: IdentityKeys; spk: SignedPrekey; pqpk: PqPrekey; opks: OneTimePrekey[]; lookup: PrekeyLookup };
 
@@ -46,10 +48,10 @@ async function openChat(withOneTimePrekey = true) {
   const alice = await makeParty();
   const bob = await makeParty();
   const bundle = bundleFor(bob.keys, bob.spk, bob.pqpk, withOneTimePrekey ? bob.opks[0] : undefined);
-  let a = await startSession(alice.keys, bundle, jsKem);
+  let a = await startSession(alice.keys, bundle, jsKem, CHAT);
   const first = encrypt(a, "hello");
   a = first.state;
-  const accepted = await acceptSession(bob.keys, bob.lookup, first.message, jsKem);
+  const accepted = await acceptSession(bob.keys, bob.lookup, first.message, jsKem, CHAT);
   expect(accepted.plaintext).toBe("hello");
   return { alice, bob, a, b: accepted.state, first: first.message };
 }
@@ -225,26 +227,26 @@ it("rejects bundles with a bad signature or a swapped identity key", async () =>
   expect(() => verifyBundle(fakeOneTime)).toThrow();
 
   const alice = await makeParty();
-  await expect(startSession(alice.keys, swappedIdentity, jsKem)).rejects.toThrow();
+  await expect(startSession(alice.keys, swappedIdentity, jsKem, CHAT)).rejects.toThrow();
 });
 
 it("rejects a first message that names a prekey the device no longer has", async () => {
   const alice = await makeParty();
   const bob = await makeParty();
-  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem);
+  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
   const first = send(a, "hi").message;
   const forgetful: PrekeyLookup = { ...bob.lookup, oneTimePrekey: () => null };
-  await expect(acceptSession(bob.keys, forgetful, first, jsKem)).rejects.toThrow();
+  await expect(acceptSession(bob.keys, forgetful, first, jsKem, CHAT)).rejects.toThrow();
 });
 
 it("cannot be read by someone holding a different identity", async () => {
   const alice = await makeParty();
   const bob = await makeParty();
   const eve = await makeParty();
-  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem);
+  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
   const first = send(a, "for bob only").message;
   const eveWithBobsPrekeys: PrekeyLookup = bob.lookup; // even with Bob's prekeys, not his identity key
-  await expect(acceptSession(eve.keys, eveWithBobsPrekeys, first, jsKem)).rejects.toThrow();
+  await expect(acceptSession(eve.keys, eveWithBobsPrekeys, first, jsKem, CHAT)).rejects.toThrow();
 });
 
 it("keeps state as plain JSON and tells v1 from v0 bodies", async () => {
@@ -290,4 +292,28 @@ it("survives a long random conversation with loss and reordering", async () => {
     }
   }
   expect(delivered).toBeGreaterThan(100);
+});
+
+it("rejects a first message moved into another chat by the server", async () => {
+  const alice = await makeParty();
+  const bob = await makeParty();
+  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
+  const first = send(a, "for this chat").message;
+  await expect(acceptSession(bob.keys, bob.lookup, first, jsKem, "another-chat-id")).rejects.toThrow();
+});
+
+it("hides message length in size buckets", async () => {
+  const { a } = await openChat();
+  const short = unb64(send(a, "ok").message.c).length;
+  const medium = unb64(send(a, "x".repeat(40)).message.c).length;
+  const long = unb64(send(a, "y".repeat(300)).message.c).length;
+  expect(short).toBe(medium); // both fit in the 64-byte bucket
+  expect(long).toBeGreaterThan(short);
+  for (const n of [0, 1, 63, 64, 127, 1023, 1024, 5000]) {
+    const data = utf8("z".repeat(n));
+    const padded = padPlaintext(data);
+    expect(padded.length).toBeGreaterThan(n);
+    expect(unpadPlaintext(padded)).toEqual(data);
+  }
+  expect(unpadPlaintext(new Uint8Array(64))).toBeNull();
 });

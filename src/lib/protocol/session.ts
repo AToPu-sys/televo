@@ -13,8 +13,13 @@ import { decrypt, initAsInitiator, initAsResponder, type RatchetState, type Wire
 import { wipe } from "./primitives";
 
 /** Alice opens a chat from Bob's prekey bundle. She can send right away. */
-export async function startSession(mine: IdentityKeys, theirs: PrekeyBundle, kem: Kem): Promise<RatchetState> {
-  const hs = await initiateHandshake(mine, theirs, kem);
+export async function startSession(
+  mine: IdentityKeys,
+  theirs: PrekeyBundle,
+  kem: Kem,
+  conversationId: string
+): Promise<RatchetState> {
+  const hs = await initiateHandshake(mine, theirs, kem, conversationId);
   const state = await initAsInitiator(hs.sharedSecret, hs.associatedData, hs.responderRatchetKey, hs.initial, kem);
   wipe(hs.sharedSecret);
   return state;
@@ -27,10 +32,11 @@ export async function acceptSession(
   lookup: PrekeyLookup,
   first: WireMessage,
   kem: Kem,
+  conversationId: string,
   now: number = Date.now()
 ): Promise<{ state: RatchetState; plaintext: string; usedPrekeys: { oneTimePrekeyId: number | null; pqPrekeyId: number } }> {
   if (!first.init) throw new ProtocolError("the first message of a chat must carry the handshake");
-  const hs = await respondToHandshake(mine, first.init, lookup, kem);
+  const hs = await respondToHandshake(mine, first.init, lookup, kem, conversationId);
   const fresh = await initAsResponder(hs.sharedSecret, hs.associatedData, hs.responderRatchetKeyPair, kem);
   wipe(hs.sharedSecret);
   const { state, plaintext } = await decrypt(fresh, first, kem, now);

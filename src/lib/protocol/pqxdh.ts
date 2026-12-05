@@ -138,15 +138,20 @@ function deriveSharedSecret(parts: Uint8Array[]): Uint8Array {
   return sk;
 }
 
-export function associatedData(initiatorIdentity: Uint8Array, responderIdentity: Uint8Array): Uint8Array {
-  return concat(utf8(PROTOCOL_NAME), initiatorIdentity, responderIdentity);
+/** AD = name ‖ IKa ‖ IKb ‖ conversation id. The conversation id binds every
+ * message to its chat: the server cannot move a handshake or a message into
+ * another chat between the same two people (specification, section 5). */
+export function associatedData(initiatorIdentity: Uint8Array, responderIdentity: Uint8Array, conversationId: string): Uint8Array {
+  if (!conversationId) throw new ProtocolError("a conversation id is required");
+  return concat(utf8(PROTOCOL_NAME), initiatorIdentity, responderIdentity, utf8(conversationId));
 }
 
 /** Alice's side (specification, section 5). */
 export async function initiateHandshake(
   mine: IdentityKeys,
   theirs: PrekeyBundle,
-  kem: Kem
+  kem: Kem,
+  conversationId: string
 ): Promise<HandshakeResult & { initial: InitialHeader; responderRatchetKey: Uint8Array }> {
   verifyBundle(theirs);
   const ephemeral = generateDhKeyPair();
@@ -171,7 +176,7 @@ export async function initiateHandshake(
   wipe(ephemeral.secretKey);
   return {
     sharedSecret,
-    associatedData: associatedData(mine.identity.publicKey, theirs.identityKey),
+    associatedData: associatedData(mine.identity.publicKey, theirs.identityKey, conversationId),
     initial,
     responderRatchetKey: theirs.signedPrekey.publicKey,
   };
@@ -191,7 +196,8 @@ export async function respondToHandshake(
   mine: IdentityKeys,
   initial: InitialHeader,
   lookup: PrekeyLookup,
-  kem: Kem
+  kem: Kem,
+  conversationId: string
 ): Promise<HandshakeResult & { responderRatchetKeyPair: DhKeyPair }> {
   const spk = lookup.signedPrekey(initial.signedPrekeyId);
   const pqpk = lookup.pqPrekey(initial.pqPrekeyId);
@@ -211,7 +217,7 @@ export async function respondToHandshake(
 
   return {
     sharedSecret: deriveSharedSecret(parts),
-    associatedData: associatedData(initiatorIdentity, mine.identity.publicKey),
+    associatedData: associatedData(initiatorIdentity, mine.identity.publicKey, conversationId),
     responderRatchetKeyPair: spk,
   };
 }
