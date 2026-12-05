@@ -59,7 +59,7 @@ it("creates and publishes a full key set, and the published bundle opens a chat"
   const a = await startSession(alice, bundle, jsKem, CHAT);
   const first = encrypt(a, "hello bob").message;
   const bobKeys = identityKeysOf(store, identity);
-  const opened = await acceptSession(bobKeys, prekeyLookup(store), first, jsKem, CHAT);
+  const opened = await acceptSession(bobKeys, prekeyLookup(store), first, jsKem, CHAT, alice.identity.publicKey, new Set());
   expect(opened.plaintext).toBe("hello bob");
 
   const after = consumePrekeys(store, opened.usedPrekeys);

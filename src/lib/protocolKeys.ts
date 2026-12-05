@@ -26,7 +26,7 @@ const db = supabase as unknown as SupabaseClient;
 const VAULT_KEY_ID = "televo.protocol.vault-key";
 const vaultFile = (userId: string) => new File(Paths.document, `televo-protocol-${userId}.bin`);
 
-async function vaultKey(): Promise<Uint8Array> {
+export async function vaultKey(): Promise<Uint8Array> {
   const stored = await SecureStore.getItemAsync(VAULT_KEY_ID);
   if (stored) return naclUtil.decodeBase64(stored);
   const key = nacl.randomBytes(32);
@@ -108,6 +108,16 @@ async function upload(userId: string, up: KeyUpload): Promise<void> {
   }
 }
 
+/** Every change to the device key file goes through here, one at a time:
+ * the background refill and the consumption of used prekeys must never
+ * overwrite each other's work. */
+let keyFileLock: Promise<unknown> = Promise.resolve();
+export function withDeviceKeysLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = keyFileLock.catch(() => undefined).then(task);
+  keyFileLock = next;
+  return next;
+}
+
 let syncing: Promise<void> | null = null;
 
 /**
@@ -118,7 +128,7 @@ let syncing: Promise<void> | null = null;
 export function syncProtocolKeys(userId: string, identity: { publicKey: string; secretKey: string }): Promise<void> {
   if (Platform.OS === "web") return Promise.resolve();
   if (syncing) return syncing;
-  syncing = (async () => {
+  syncing = withDeviceKeysLock(async () => {
     try {
       const existingStore = await loadDeviceKeys(userId);
       const deviceId = existingStore?.deviceId ?? 1;
@@ -139,6 +149,6 @@ export function syncProtocolKeys(userId: string, identity: { publicKey: string; 
     } finally {
       syncing = null;
     }
-  })();
+  });
   return syncing;
 }

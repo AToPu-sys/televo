@@ -1,3 +1,5 @@
+// Must stay the first import: gives tweetnacl its random source (see the file).
+import "../src/lib/cryptoSetup";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter, useSegments } from "expo-router";

@@ -8,3 +8,4 @@ export * from "./deviceKeys";
 export * from "./devices";
 export * from "./group";
 export * from "./attachments";
+export * from "./conversation";

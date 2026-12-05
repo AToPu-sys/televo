@@ -51,7 +51,7 @@ async function openChat(withOneTimePrekey = true) {
   let a = await startSession(alice.keys, bundle, jsKem, CHAT);
   const first = encrypt(a, "hello");
   a = first.state;
-  const accepted = await acceptSession(bob.keys, bob.lookup, first.message, jsKem, CHAT);
+  const accepted = await acceptSession(bob.keys, bob.lookup, first.message, jsKem, CHAT, alice.keys.identity.publicKey, new Set());
   expect(accepted.plaintext).toBe("hello");
   return { alice, bob, a, b: accepted.state, first: first.message };
 }
@@ -236,7 +236,7 @@ it("rejects a first message that names a prekey the device no longer has", async
   const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
   const first = send(a, "hi").message;
   const forgetful: PrekeyLookup = { ...bob.lookup, oneTimePrekey: () => null };
-  await expect(acceptSession(bob.keys, forgetful, first, jsKem, CHAT)).rejects.toThrow();
+  await expect(acceptSession(bob.keys, forgetful, first, jsKem, CHAT, alice.keys.identity.publicKey, new Set())).rejects.toThrow();
 });
 
 it("cannot be read by someone holding a different identity", async () => {
@@ -246,7 +246,7 @@ it("cannot be read by someone holding a different identity", async () => {
   const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
   const first = send(a, "for bob only").message;
   const eveWithBobsPrekeys: PrekeyLookup = bob.lookup; // even with Bob's prekeys, not his identity key
-  await expect(acceptSession(eve.keys, eveWithBobsPrekeys, first, jsKem, CHAT)).rejects.toThrow();
+  await expect(acceptSession(eve.keys, eveWithBobsPrekeys, first, jsKem, CHAT, alice.keys.identity.publicKey, new Set())).rejects.toThrow();
 });
 
 it("keeps state as plain JSON and tells v1 from v0 bodies", async () => {
@@ -299,7 +299,7 @@ it("rejects a first message moved into another chat by the server", async () => 
   const bob = await makeParty();
   const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
   const first = send(a, "for this chat").message;
-  await expect(acceptSession(bob.keys, bob.lookup, first, jsKem, "another-chat-id")).rejects.toThrow();
+  await expect(acceptSession(bob.keys, bob.lookup, first, jsKem, "another-chat-id", alice.keys.identity.publicKey, new Set())).rejects.toThrow();
 });
 
 it("hides message length in size buckets", async () => {
@@ -316,4 +316,33 @@ it("hides message length in size buckets", async () => {
     expect(unpadPlaintext(padded)).toEqual(data);
   }
   expect(unpadPlaintext(new Uint8Array(64))).toBeNull();
+});
+
+it("refuses a first message from an identity other than the expected one", async () => {
+  const alice = await makeParty();
+  const bob = await makeParty();
+  const mallory = await makeParty();
+  // The server opens a session to Bob with Mallory's identity, claiming it is Alice's chat.
+  const m = await startSession(mallory.keys, bundleFor(bob.keys, bob.spk, bob.pqpk, bob.opks[0]), jsKem, CHAT);
+  const first = send(m, "I am Alice").message;
+  await expect(
+    acceptSession(bob.keys, bob.lookup, first, jsKem, CHAT, alice.keys.identity.publicKey, new Set())
+  ).rejects.toThrow(/unexpected identity/);
+});
+
+it("refuses a replayed first message", async () => {
+  const alice = await makeParty();
+  const bob = await makeParty();
+  const a = await startSession(alice.keys, bundleFor(bob.keys, bob.spk, bob.pqpk), jsKem, CHAT); // no one-time key
+  const first = send(a, "hello").message;
+  const seen = new Set<string>();
+  const opened = await acceptSession(bob.keys, bob.lookup, first, jsKem, CHAT, alice.keys.identity.publicKey, seen);
+  seen.add(opened.initialId);
+  await expect(acceptSession(bob.keys, bob.lookup, first, jsKem, CHAT, alice.keys.identity.publicKey, seen)).rejects.toThrow(/already accepted/);
+});
+
+it("signs the signed prekey's id, so the server cannot renumber it", async () => {
+  const bob = await makeParty();
+  const good = bundleFor(bob.keys, bob.spk, bob.pqpk);
+  expect(() => verifyBundle({ ...good, signedPrekey: { ...good.signedPrekey, id: good.signedPrekey.id + 1 } })).toThrow();
 });

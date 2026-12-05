@@ -31,6 +31,14 @@ import {
   type SignalEnvelope,
 } from "../lib/e2e";
 import { readSharedSessionKey, shareSessionKeyWithNotifications } from "../lib/notificationKeys";
+import {
+  decryptProtocolMessage,
+  encryptProtocolMessage,
+  everyoneCanReceive,
+  isProtocolBody,
+  PROTOCOL_SEND_ENABLED,
+  protocolVersionOf,
+} from "../lib/protocolChat";
 import { syncProtocolKeys } from "../lib/protocolKeys";
 import { supabase } from "../lib/supabase";
 
@@ -806,17 +814,31 @@ export function E2eeProvider({
 
   const encryptForConversation = useCallback(
     async (conversationId: string, plaintext: string) => {
+      // Televo Protocol 1.0: always in a chat already on 1.0 (it never goes
+      // back), and in new sends only once the switch is on and everyone in
+      // the chat can receive it. Otherwise version 0, exactly as before.
+      if (userId && keyPair && Platform.OS !== "web") {
+        const onProtocol =
+          (await protocolVersionOf(conversationId)) >= 1 ||
+          (PROTOCOL_SEND_ENABLED && (await everyoneCanReceive(conversationId, userId)));
+        if (onProtocol) return encryptProtocolMessage(conversationId, userId, keyPair, plaintext);
+      }
       const sessionKey = await loadSessionKey(conversationId);
       if (!sessionKey) {
         throw new MissingSessionKeyError();
       }
       return serializeEnvelope(encryptMessage(plaintext, sessionKey));
     },
-    [loadSessionKey]
+    [loadSessionKey, userId, keyPair]
   );
 
   const decryptForConversation = useCallback(
     async (conversationId: string, body: string) => {
+      // A Televo Protocol 1.0 body is opened once and kept on this device.
+      if (isProtocolBody(body)) {
+        if (!userId || !keyPair) return null;
+        return decryptProtocolMessage(conversationId, userId, keyPair, body);
+      }
       const envelope = parseEnvelope(body);
       if (!envelope) return null;
 
@@ -825,7 +847,7 @@ export function E2eeProvider({
 
       return decryptMessage(envelope, sessionKey);
     },
-    [loadSessionKey]
+    [loadSessionKey, userId, keyPair]
   );
 
   // Memoised, and this matters far more than it looks. An unmemoised value

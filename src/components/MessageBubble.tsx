@@ -10,6 +10,7 @@ import type { ChatMessage } from "../hooks/useMessages";
 import { mimeForPath } from "../lib/media";
 import { useE2ee } from "../hooks/useE2ee";
 import { parseEnvelope } from "../lib/e2e";
+import { isProtocolBody } from "../lib/protocolChat";
 import { describeGroupEvent } from "../lib/groupEvents";
 import { cachedMediaUri } from "../lib/mediaCache";
 import { VoiceMessage } from "./VoiceMessage";
@@ -166,7 +167,7 @@ function MessageBubbleComponent({
           ) : (
             <Text style={[styles.text, { color: textColor }]}>{message.decryptedBody}</Text>
           )
-        ) : message.body && parseEnvelope(message.body) ? (
+        ) : message.body && (parseEnvelope(message.body) || isProtocolBody(message.body)) ? (
           // Belt-and-suspenders: the chat screen now withholds messages
           // entirely until isEncrypted is known for certain (see
           // app/chat/[id].tsx's combined `loading`), so this should be

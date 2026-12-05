@@ -2,7 +2,7 @@
 
 The end-to-end encryption of Televo's Secret Chats, Secret Groups and files.
 
-Status (5 December 2026): specified, implemented as a library with tests (src/lib/protocol, 44 tests across the app), server key directory live (scripts/sql/096 and 097), devices publish their keys from iOS build 111 and Android build 109. Messages still use version 0 until 1.0 is switched on in an app update. See section 20.
+Status (5 December 2026): specified, implemented as a library with tests (src/lib/protocol), connected to Secret Chats for reading, server key directory live (scripts/sql/096 and 097), devices publish their keys from iOS build 111 and Android build 109. Messages still use version 0 until 1.0 is switched on in an app update. See section 20.
 
 Televo Protocol is not new cryptography. It is built from published, reviewed designs: PQXDH and the Double Ratchet (Signal) for conversations, a post-quantum ratchet step in the style of Apple's PQ3, Sender Keys (Signal, WhatsApp) for groups, and standard primitives (X25519, Ed25519, ML-KEM-768, HKDF-SHA-256, XChaCha20-Poly1305). Where it departs from those designs it says so, and why. Those departures are what an independent audit should look at first.
 
@@ -77,7 +77,7 @@ Each device holds the account identity (shared by all of the account's devices, 
 |---|---|---|---|
 | Identity key IK | X25519 key pair | the account's lifetime on this device | yes |
 | Identity signing key IKsig | Ed25519 key pair | same as IK | yes |
-| Signed prekey SPK | X25519 key pair, signed by IKsig together with the device id | rotated every 7 days; the previous one is kept 14 more days | yes, with signature |
+| Signed prekey SPK | X25519 key pair, signed by IKsig together with its id and the device id | rotated every 7 days; the previous one is kept 14 more days | yes, with signature |
 | One-time prekeys OPK | X25519 key pairs | single use | a batch of 100, refilled below 20 |
 | Last-resort PQ prekey PQSPK | ML-KEM-768 key pair, signed by IKsig together with its id, its one-time flag and the device id | rotated every 7 days | yes, with signature |
 | One-time PQ prekeys PQOPK | ML-KEM-768 key pairs, signed the same way | single use | a batch of 50, refilled below 10 |
@@ -108,6 +108,8 @@ Alice wants to write to Bob, who may be offline.
 5. AD = "TelevoProtocol_v1" ‖ IKa ‖ IKb ‖ conversation id (UTF-8). The conversation id binds the session to one chat, so the server cannot move a handshake or a message into another chat between the same two people.
 6. Alice deletes EKa's private key and every DH output, and starts the Double Ratchet with SK as the root key and SPKb as Bob's first ratchet key.
 7. Her first message carries an initial header: IKa, EKa, CT, the ids of SPKb, PQPKb and OPKb.
+
+Bob accepts a first message only if IKa is the identity key his device already knows for Alice (the one verified or first seen on his device, else her profile's), so whoever runs the server cannot open a session in Alice's name. He remembers every first message he accepted (a hash of IKa, EKa and CT) and refuses it a second time; without that, a replay of a first message that used no one-time prekey would open a second session.
 
 Bob repeats the computation with his private keys, deletes the one-time private keys that were used, and starts his side of the ratchet. If Bob can no longer find a referenced prekey (deleted, or the message was replayed), he rejects the message.
 
@@ -211,7 +213,7 @@ The new device, for example Televo Web in a browser, shows a QR code holding fre
 3. seals {IK, IKsig, device number, account id} with XChaCha20-Poly1305 under K, with both QR keys as associated data;
 4. sends the sealed box through the server.
 
-Only the new device can open it. Both screens show the same six-digit code derived from the QR keys, so the person can see they are linking the device in their hand. The new device then creates and publishes its own prekeys. Removing a device deletes its prekeys, so nobody can start a new session with it.
+Only the new device can open it. Both screens show the same six-digit code derived from the QR keys, so the person can see they are linking the device in their hand. After the hand-over both screens show a second code derived from the sealed box itself (`sealedLinkCode`); the new device uses the received keys only once the person confirms the codes match. Someone who saw the QR code and swapped in a box of their own would produce a different code. The new device then creates and publishes its own prekeys. Removing a device deletes its prekeys, so nobody can start a new session with it.
 
 ### 13.3 Sending to several devices
 
@@ -304,7 +306,7 @@ Before 1.0 is switched on for everyone:
 | Library with tests (src/lib/protocol) | done |
 | Server key directory (096, 097) | live |
 | Devices publish keys (iOS 111, Android 109) | live, no visible change |
-| 1:1 Secret Chats on 1.0, behind a switch | next |
+| 1:1 Secret Chats on 1.0: reading on in iOS 112 and Android 110; sending behind a switch (src/lib/protocolChat.ts), verified end to end against the live server on 5 December 2026 | done |
 | Linking Televo Web and other devices | after that |
 | Secret Groups | after that |
 | Audit, then on for everyone | before the switch is turned on |

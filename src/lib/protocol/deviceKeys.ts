@@ -25,7 +25,7 @@ const MAX_LOCAL_PQ_ONE_TIME = 200;
 type Pair = { publicKey: string; secretKey: string };
 
 export type StoredDeviceKeys = {
-  version: 2;
+  version: 3;
   /** This device's number within the account (1 = the first device). */
   deviceId: number;
   identityPublicKey: string; // must match the account identity key this store was made for
@@ -107,12 +107,12 @@ export async function maintainDeviceKeys(
 ): Promise<{ store: StoredDeviceKeys; upload: KeyUpload }> {
   const identityPublicKey = b64(identity.publicKey);
   const deviceId = options.deviceId ?? existing?.deviceId ?? 1;
-  // Version 1 stores signed prekeys without the device id: start over.
+  // Older stores signed prekeys without the device id and key id: start over.
   const fresh =
-    !existing || existing.version !== 2 || existing.identityPublicKey !== identityPublicKey || existing.deviceId !== deviceId;
+    !existing || existing.version !== 3 || existing.identityPublicKey !== identityPublicKey || existing.deviceId !== deviceId;
   const store: StoredDeviceKeys = fresh
     ? {
-        version: 2,
+        version: 3,
         deviceId,
         identityPublicKey,
         // A linked device receives the account's signing key; the first device makes it.

@@ -22,6 +22,7 @@ import {
   subscribeOutbox,
   type OutboxEntry,
 } from "../lib/outbox";
+import { isProtocolBody } from "../lib/protocolChat";
 import { supabase } from "../lib/supabase";
 import { onUserChannelResync, subscribeUserEvents } from "../lib/userChannel";
 import type { Database } from "../types/database";
@@ -75,8 +76,10 @@ function messageFromOutbox(entry: OutboxEntry, failed: boolean): ChatMessage {
 /** True only for a body that actually looks like our ciphertext envelope
  * ({"ciphertext":...,"nonce":...}), so plaintext history in a chat that was
  * later switched to a Secret Chat still renders normally. */
+/** A version 0 envelope or a Televo Protocol 1.0 body. */
 function isEncryptedEnvelope(body: string): boolean {
   if (!body.startsWith("{")) return false;
+  if (isProtocolBody(body)) return true;
   try {
     const parsed = JSON.parse(body);
     return typeof parsed?.ciphertext === "string" && typeof parsed?.nonce === "string";

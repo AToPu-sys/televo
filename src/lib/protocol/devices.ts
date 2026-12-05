@@ -72,6 +72,18 @@ export function linkCode(request: LinkRequest): string {
   return n.toString().padStart(6, "0");
 }
 
+/** A second six-digit code computed from the sealed hand-over itself. The
+ * old device shows the code of the box it sent; the new device shows the
+ * code of the box it received. They match only if nobody swapped the box in
+ * transit, so someone who saw the QR code (a screen recording, say) cannot
+ * slip their own identity to the new device unnoticed. The new device must
+ * not use the keys until the person confirms the codes match. */
+export function sealedLinkCode(sealed: SealedLink): string {
+  const digest = sha256Bytes(concat(utf8(LINK_INFO), unb64(sealed.ek), unb64(sealed.ct), unb64(sealed.box)));
+  const n = ((digest[0] << 16) | (digest[1] << 8) | digest[2]) % 1_000_000;
+  return n.toString().padStart(6, "0");
+}
+
 /** On the existing device, after scanning the new device's QR code. */
 export async function sealLink(request: LinkRequest, keys: IdentityKeys, deviceId: number, accountId: string, kem: Kem): Promise<SealedLink> {
   if (request.v !== 1) throw new ProtocolError("unknown link request version");

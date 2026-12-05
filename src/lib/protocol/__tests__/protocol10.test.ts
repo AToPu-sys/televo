@@ -22,6 +22,7 @@ import {
   multiDeviceBody,
   openLink,
   sealLink,
+  sealedLinkCode,
   senderKeyNeedsRotation,
   startSession,
   verifyBundle,
@@ -62,6 +63,13 @@ describe("linking a device", () => {
 
     const other = await createLinkRequest(jsKem);
     await expect(openLink(sealed, other.secrets, jsKem)).rejects.toThrow();
+
+    // Someone who saw the QR seals their own identity to it: it opens, but the
+    // codes on the two screens differ, so the person stops.
+    const attacker = createIdentity();
+    const swapped = await sealLink(request, attacker, 2, "acct-1", jsKem);
+    expect(sealedLinkCode(swapped)).not.toBe(sealedLinkCode(sealed));
+    expect(sealedLinkCode(JSON.parse(JSON.stringify(sealed)))).toBe(sealedLinkCode(sealed));
   });
 
   it("binds prekeys to their device, so one device's key cannot pass as another's", async () => {
@@ -99,7 +107,7 @@ describe("several devices", () => {
     for (const t of targets) {
       const [account, device] = t.address.split(".");
       const entry = entryFor<WireMessage>(body, account, Number(device))!;
-      const opened = await acceptSession(t.keys, t.dev.lookup, entry, jsKem, CHAT);
+      const opened = await acceptSession(t.keys, t.dev.lookup, entry, jsKem, CHAT, alice.identity.publicKey, new Set());
       expect(opened.plaintext).toBe("hi everyone");
     }
     expect(entryFor(body, "bob", 9)).toBeNull();

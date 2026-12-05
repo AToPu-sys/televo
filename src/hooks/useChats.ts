@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ASSISTANT_USER_ID } from "../lib/assistant";
 import { parseEnvelope } from "../lib/e2e";
+import { isProtocolBody } from "../lib/protocolChat";
 import { describeGroupEvent } from "../lib/groupEvents";
 import { readChatListCache, writeChatListCache } from "../lib/localMessages";
 import { restoreOutbox } from "../lib/outbox";
@@ -239,8 +240,9 @@ export function useChats(userId: string | undefined) {
       Array.from(encryptedConversationIds).map(async (conversationId) => {
         const latest = messagesByConversation.get(conversationId)?.[0];
         if (!latest || latest.kind !== "text" || !latest.body) return;
-        const envelope = parseEnvelope(latest.body);
-        if (!envelope) return; // pre-encryption plaintext history — leave as is
+        // A version 0 envelope or a Televo Protocol 1.0 body; anything else is
+        // pre-encryption plaintext history — leave as is.
+        if (!parseEnvelope(latest.body) && !isProtocolBody(latest.body)) return;
         const decrypted = await decryptForConversation(conversationId, latest.body);
         // Only claim a message is undecryptable once the device key is
         // actually loaded. This list renders on app start, before
@@ -374,7 +376,7 @@ export function useChats(userId: string | undefined) {
         return;
       }
       let preview = previewFor(message.body, message.kind);
-      if (chat.isEncrypted && message.kind === "text" && message.body && parseEnvelope(message.body)) {
+      if (chat.isEncrypted && message.kind === "text" && message.body && (parseEnvelope(message.body) || isProtocolBody(message.body))) {
         const decrypted = await decryptForConversation(message.conversation_id, message.body);
         preview = decrypted ?? (e2eeReady ? "🔒 Unable to decrypt" : "🔒 Message");
       }

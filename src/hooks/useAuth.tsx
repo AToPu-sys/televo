@@ -11,6 +11,7 @@ import {
 
 import { normalizePhone } from "../lib/phone";
 import { wipeDeviceSecretsOnSignOut } from "../lib/deviceWipe";
+import { resetProtocolEngine } from "../lib/protocolChat";
 import { wipeLocalMessages } from "../lib/localMessages";
 import { clearMediaCache } from "../lib/mediaCache";
 import { clearOutbox } from "../lib/outbox";
@@ -156,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void wipeSharedSessionKeys();
         void wipeLocalMessages().catch(() => {});
         void wipeDeviceSecretsOnSignOut().catch(() => {});
+        resetProtocolEngine();
         try {
           clearMediaCache();
         } catch {
