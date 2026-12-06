@@ -25,6 +25,7 @@ import { useAuth } from "../../src/hooks/useAuth";
 import { blockUser, isUserBlocked } from "../../src/hooks/useBlockedUsers";
 import { MINIMIZED_BAR_BOTTOM } from "../../src/components/CallOverlay";
 import { useCallManager } from "../../src/hooks/useCallManager";
+import { useGroupCall } from "../../src/hooks/useGroupCall";
 import { useConversation } from "../../src/hooks/useConversation";
 import { MissingSessionKeyError, useE2ee } from "../../src/hooks/useE2ee";
 import { useLastSeen } from "../../src/hooks/useLastSeen";
@@ -414,8 +415,12 @@ export default function ConversationScreen() {
   // Group calls ring every member but only the first to answer connects and
   // the rest keep ringing, so the call buttons are hidden for groups until
   // that's fixed properly.
+  const groupCall = useGroupCall();
+  // Group chats call through the group-call server, so only in builds that have one.
   const canCall =
-    !isAssistantChat && conversation?.kind !== "group" && !conversation?.otherIsDeleted;
+    !isAssistantChat &&
+    !conversation?.otherIsDeleted &&
+    (conversation?.kind !== "group" || groupCall.available);
 
   // Secret Chat is opt-in, turned on only by an explicit user action (the
   // lock toggle in the chat header), never automatically. This used to
@@ -531,7 +536,13 @@ export default function ConversationScreen() {
   }
 
   function handleCall(kind: "audio" | "video") {
-    if (!id || callState.phase !== "idle") return;
+    if (!id || callState.phase !== "idle" || groupCall.phase !== "idle") return;
+    if (conversation?.kind === "group") {
+      void groupCall.startInGroup(id, kind === "video").catch((error) =>
+        Alert.alert("Group call", error instanceof Error ? error.message : "Couldn't start the call.")
+      );
+      return;
+    }
     void placeCall(id, kind);
   }
 

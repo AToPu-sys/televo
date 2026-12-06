@@ -31,7 +31,26 @@ export type UserEvent =
   | { type: "participant_update"; conversation_id: string; user_id: string; last_read_at: string | null }
   | { type: "membership"; conversation_id: string; user_id: string; op: "join" | "leave" | "update" }
   | { type: "call_insert"; call: CallRow }
-  | { type: "call_update"; call: CallRow };
+  | { type: "call_update"; call: CallRow }
+  | { type: "group_call"; state: GroupCallState };
+
+/** A group call's whole state, as scripts/sql/100 sends it. */
+export type GroupCallState = {
+  id: string;
+  origin_conversation_id: string | null;
+  origin_call_id: string | null;
+  created_by: string;
+  kind: "audio" | "video";
+  started_at: string;
+  ended_at: string | null;
+  members: {
+    user_id: string;
+    status: "ringing" | "joined" | "left" | "declined" | "missed";
+    invited_by: string | null;
+    invited_at: string;
+    joined_at: string | null;
+  }[];
+};
 
 type Listener = (event: UserEvent) => void;
 
@@ -43,6 +62,7 @@ const EVENTS = [
   "membership",
   "call_insert",
   "call_update",
+  "group_call",
 ] as const;
 
 const CLOSE_DELAY_MS = 3000;
@@ -74,6 +94,8 @@ function toEvent(event: (typeof EVENTS)[number], payload: Record<string, unknown
         user_id: String(payload.user_id),
         last_read_at: (payload.last_read_at as string | null) ?? null,
       };
+    case "group_call":
+      return { type: event, state: payload as unknown as GroupCallState };
     case "membership":
       return {
         type: event,

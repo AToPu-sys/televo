@@ -40,6 +40,8 @@ import { AppLockProvider, useAppLock } from "../src/hooks/useAppLock";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useBanStatus } from "../src/hooks/useBanStatus";
 import { CallManagerProvider, useCallManager } from "../src/hooks/useCallManager";
+import { GroupCallProvider, useGroupCall } from "../src/hooks/useGroupCall";
+import { GroupCallOverlay, OneToOneAddButton } from "../src/components/GroupCallOverlay";
 import { E2eeProvider } from "../src/hooks/useE2ee";
 import { supabase } from "../src/lib/supabase";
 import { mayApplyAuthLink } from "../src/lib/authLinkGuard";
@@ -339,6 +341,7 @@ function RootNavigator() {
         </View>
       </View>
       {session ? <GlobalCallOverlay /> : null}
+      {session ? <GroupCallLayer /> : null}
       {/* Above the call overlay so a failure during a call is still visible,
           but rendered before the lock/MFA gates below — a toast can carry a
           sender's name or message text, which must never appear over a
@@ -544,7 +547,9 @@ function AuthedProviders({ children }: { children: ReactNode }) {
   return (
     <E2eeProvider userId={user?.id}>
       <CallManagerProvider>
-        <MessageNotificationsProvider>{children}</MessageNotificationsProvider>
+        <GroupCallProvider>
+          <MessageNotificationsProvider>{children}</MessageNotificationsProvider>
+        </GroupCallProvider>
       </CallManagerProvider>
     </E2eeProvider>
   );
@@ -606,5 +611,22 @@ export default function RootLayout() {
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/** Group calls, and "Add to call" on an ongoing 1:1 call (only in builds
+ * that have a group-call server, see src/lib/groupCall/sfu.ts). */
+function GroupCallLayer() {
+  const g = useGroupCall();
+  const { state, minimized } = useCallManager();
+  if (!g.available) return null;
+  const showAdd = state.phase === "active" && !minimized && g.phase === "idle";
+  return (
+    <>
+      {showAdd && state.phase === "active" ? (
+        <OneToOneAddButton callId={state.call.id} conversationId={state.call.conversation_id} />
+      ) : null}
+      <GroupCallOverlay />
+    </>
   );
 }

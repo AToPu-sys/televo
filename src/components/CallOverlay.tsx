@@ -28,7 +28,7 @@ import { bringCallOverlayToFront } from "expo-touch-passthrough";
  * CallOverlay's return). Android and web: FullWindowOverlay is just an
  * unsized View there, so the call is an absolutely positioned layer over
  * the whole app instead (GlobalCallOverlay is mounted after the navigator). */
-function CallLayer({ children }: { children: ReactNode }) {
+export function CallLayer({ children }: { children: ReactNode }) {
   if (Platform.OS === "ios") return <FullWindowOverlay>{children}</FullWindowOverlay>;
   return (
     <View style={[StyleSheet.absoluteFill, styles.androidLayer]} pointerEvents="box-none">
