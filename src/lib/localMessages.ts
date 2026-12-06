@@ -1,13 +1,17 @@
 import * as SQLite from "expo-sqlite";
 
+import { openText, sealText } from "./deviceVault";
+
 import type { Database } from "../types/database";
 
 // On-device copy of chat messages, so a chat opens instantly (and works with
 // no connection) instead of waiting for the server on every visit.
 //
-// The server stays the source of truth: rows are stored exactly as the server
-// returned them — Secret Chat bodies remain ciphertext envelopes and are
-// decrypted at render time like before, so nothing readable is added to disk.
+// The server stays the source of truth: rows are stored as the server
+// returned them, each sealed with the device vault key (src/lib/deviceVault),
+// so a copy of this database without the phone's Keychain is unreadable.
+// Secret Chat bodies inside are still their ciphertext envelopes, decrypted
+// at render time like before.
 // Only server-confirmed rows are written to `messages`; text the user sent that
 // hasn't reached the server yet lives in the separate `outbox` table (see
 // src/lib/outbox.ts) — for a Secret Chat that's the E2E envelope, never the
@@ -90,7 +94,14 @@ export async function readLocalMessages(
         limit
       );
   const now = Date.now();
-  const parsed = rows.map((r) => JSON.parse(r.row) as MessageRow);
+  const parsed: MessageRow[] = [];
+  for (const r of rows) {
+    try {
+      parsed.push(JSON.parse(await openText(r.row)) as MessageRow);
+    } catch {
+      // unreadable (vault key gone after a restore): the server copy refills it
+    }
+  }
   const expired = parsed.filter((row) => isExpired(row, now));
   if (expired.length > 0) void deleteLocalMessages(expired.map((row) => row.id));
   return parsed.filter((row) => !isExpired(row, now));
@@ -99,14 +110,16 @@ export async function readLocalMessages(
 export async function upsertLocalMessages(rows: MessageRow[]): Promise<void> {
   if (rows.length === 0) return;
   const handle = await db();
+  // Sealed before the transaction: it must not wait on the Keychain.
+  const sealed = await Promise.all(rows.map((row) => sealText(JSON.stringify(row))));
   await handle.withTransactionAsync(async () => {
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       await handle.runAsync(
         "INSERT OR REPLACE INTO messages (id, conversation_id, created_at, row) VALUES (?, ?, ?, ?)",
         row.id,
         row.conversation_id,
         row.created_at,
-        JSON.stringify(row)
+        sealed[i]
       );
     }
   });
@@ -162,7 +175,15 @@ export async function readOutboxRows(senderId: string): Promise<string[]> {
     "SELECT entry FROM outbox WHERE sender_id = ? ORDER BY created_at ASC",
     senderId
   );
-  return rows.map((row) => row.entry);
+  const out: string[] = [];
+  for (const row of rows) {
+    try {
+      out.push(await openText(row.entry));
+    } catch {
+      // unreadable: dropped, there is nothing to resend
+    }
+  }
+  return out;
 }
 
 export async function saveOutboxRow(id: string, senderId: string, createdAt: string, entry: string): Promise<void> {
@@ -172,7 +193,7 @@ export async function saveOutboxRow(id: string, senderId: string, createdAt: str
     id,
     senderId,
     createdAt,
-    entry
+    await sealText(entry)
   );
 }
 
@@ -189,11 +210,16 @@ export async function readChatListCache(userId: string): Promise<string | null> 
     "SELECT value FROM meta WHERE key = ?",
     `chat-list:${userId}`
   );
-  return row?.value ?? null;
+  if (!row?.value) return null;
+  try {
+    return await openText(row.value);
+  } catch {
+    return null;
+  }
 }
 
 export async function writeChatListCache(userId: string, json: string): Promise<void> {
   const handle = await db();
-  await handle.runAsync("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", `chat-list:${userId}`, json);
+  await handle.runAsync("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", `chat-list:${userId}`, await sealText(json));
 }
 

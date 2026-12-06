@@ -18,23 +18,15 @@ import nacl from "tweetnacl";
 import naclUtil from "tweetnacl-util";
 
 import { jsKem, maintainDeviceKeys, type KeyUpload, type StoredDeviceKeys } from "./protocol";
+import { vaultKey } from "./deviceVault";
 import { supabase } from "./supabase";
 
 // The protocol tables (096) are not in the generated database types yet.
 const db = supabase as unknown as SupabaseClient;
 
-const VAULT_KEY_ID = "televo.protocol.vault-key";
 const vaultFile = (userId: string) => new File(Paths.document, `televo-protocol-${userId}.bin`);
 
-export async function vaultKey(): Promise<Uint8Array> {
-  const stored = await SecureStore.getItemAsync(VAULT_KEY_ID);
-  if (stored) return naclUtil.decodeBase64(stored);
-  const key = nacl.randomBytes(32);
-  await SecureStore.setItemAsync(VAULT_KEY_ID, naclUtil.encodeBase64(key), {
-    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
-  });
-  return key;
-}
+export { vaultKey };
 
 export async function loadDeviceKeys(userId: string): Promise<StoredDeviceKeys | null> {
   const file = vaultFile(userId);
