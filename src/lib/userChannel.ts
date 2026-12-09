@@ -32,7 +32,8 @@ export type UserEvent =
   | { type: "membership"; conversation_id: string; user_id: string; op: "join" | "leave" | "update" }
   | { type: "call_insert"; call: CallRow }
   | { type: "call_update"; call: CallRow }
-  | { type: "group_call"; state: GroupCallState };
+  | { type: "group_call"; state: GroupCallState }
+  | { type: "reaction"; message_id: string; conversation_id: string; user_id: string; emoji: string | null };
 
 /** A group call's whole state, as scripts/sql/100 sends it. */
 export type GroupCallState = {
@@ -63,6 +64,7 @@ const EVENTS = [
   "call_insert",
   "call_update",
   "group_call",
+  "reaction",
 ] as const;
 
 const CLOSE_DELAY_MS = 3000;
@@ -96,6 +98,14 @@ function toEvent(event: (typeof EVENTS)[number], payload: Record<string, unknown
       };
     case "group_call":
       return { type: event, state: payload as unknown as GroupCallState };
+    case "reaction":
+      return {
+        type: event,
+        message_id: String(payload.message_id),
+        conversation_id: String(payload.conversation_id),
+        user_id: String(payload.user_id),
+        emoji: (payload.emoji as string | null) ?? null,
+      };
     case "membership":
       return {
         type: event,

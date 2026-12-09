@@ -17,6 +17,8 @@ export type CallLogEntry = {
   status: CallRow["status"];
   startedAt: string;
   durationSeconds: number | null;
+  /** A group call: who else was in it (first names), not the one peer. */
+  group?: { names: string[]; people: number };
 };
 
 const PAGE_SIZE = 100;
@@ -77,8 +79,50 @@ export function useCallLog(userId: string | undefined) {
 
     const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 
-    setEntries(
-      relevant.map((call) => {
+    // Group calls this user was in (RLS shows only those), newest first. A 1:1
+    // call that grew into one shows once, as the group call.
+    const { data: groupData } = await (supabase as unknown as {
+      from(t: string): { select(c: string): { order(c: string, o: object): { limit(n: number): Promise<{ data: unknown }> } } };
+    })
+      .from("group_calls")
+      .select("id, origin_conversation_id, origin_call_id, created_by, kind, started_at, ended_at, group_call_members(user_id, status, joined_at)")
+      .order("started_at", { ascending: false })
+      .limit(PAGE_SIZE);
+    type GroupRow = {
+      id: string; origin_conversation_id: string | null; origin_call_id: string | null; created_by: string;
+      kind: "audio" | "video"; started_at: string; ended_at: string | null;
+      group_call_members: { user_id: string; status: string; joined_at: string | null }[];
+    };
+    const groups = Array.isArray(groupData) ? (groupData as GroupRow[]) : [];
+    const absorbed = new Set(groups.map((g) => g.origin_call_id).filter(Boolean));
+    const memberIds = Array.from(new Set(groups.flatMap((g) => g.group_call_members.map((m) => m.user_id)))).filter((u) => u !== userId);
+    const { data: memberProfiles } = memberIds.length
+      ? await supabase.from("profiles").select("id, display_name").in("id", memberIds)
+      : { data: [] };
+    const nameById = new Map((memberProfiles ?? []).map((p) => [p.id, p.display_name as string]));
+    const groupEntries: CallLogEntry[] = groups.map((g) => {
+      const others = g.group_call_members.filter((m) => m.user_id !== userId && (m.joined_at || g.created_by === m.user_id));
+      const mine = g.group_call_members.find((m) => m.user_id === userId)?.status ?? "left";
+      const names = others.map((m) => (nameById.get(m.user_id) ?? "").split(" ")[0]).filter(Boolean);
+      return {
+        id: g.id,
+        conversationId: g.origin_conversation_id ?? "",
+        peerId: "",
+        peerName: "Group call",
+        peerAvatarUrl: null,
+        kind: g.kind,
+        direction: g.created_by === userId ? "outgoing" : "incoming",
+        status: mine === "missed" ? "missed" : mine === "declined" ? "declined" : "ended",
+        startedAt: g.started_at,
+        durationSeconds:
+          g.ended_at && mine !== "missed" && mine !== "declined"
+            ? Math.max(0, Math.round((new Date(g.ended_at).getTime() - new Date(g.started_at).getTime()) / 1000))
+            : null,
+        group: { names, people: g.group_call_members.filter((m) => m.joined_at).length || g.group_call_members.length },
+      };
+    });
+
+    const oneToOne = relevant.filter((call) => !absorbed.has(call.id)).map((call) => {
         const peerId = otherUserByConversation.get(call.conversation_id) ?? "";
         const profile = profileById.get(peerId);
         const durationSeconds =
@@ -102,9 +146,9 @@ export function useCallLog(userId: string | undefined) {
           status: call.status,
           startedAt: call.started_at,
           durationSeconds,
-        };
-      })
-    );
+        } as CallLogEntry;
+      });
+    setEntries([...oneToOne, ...groupEntries].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)));
     setLoading(false);
   }, [userId]);
 
@@ -119,7 +163,7 @@ export function useCallLog(userId: string | undefined) {
     // Only this user's calls arrive on their channel (src/lib/userChannel.ts);
     // after a reconnect, re-read in case one was missed.
     const offEvents = subscribeUserEvents(userId, (event) => {
-      if (event.type === "call_insert" || event.type === "call_update") void load();
+      if (event.type === "call_insert" || event.type === "call_update" || event.type === "group_call") void load();
     });
     const offResync = onUserChannelResync(userId, () => void load());
     return () => {

@@ -147,6 +147,17 @@ final class CallKitDelegate: NSObject, CXProviderDelegate {
     configureAudioSessionForCall()
 
     let lowered = action.callUUID.uuidString.lowercased()
+    if store.isGroupCall(action.callUUID) {
+      // A group call: useGroupCall answers it. Never written to the 1:1
+      // answeredCall record, which the 1:1 call manager would try to fetch
+      // from the calls table.
+      store.persistAnsweredGroupCall(action.callUUID)
+      store.markAnsweredInCallKitUI(action.callUUID)
+      store.markCallLive(action.callUUID)
+      action.fulfill()
+      sink?.emitCallKitEvent("onAnswerGroupCall", ["uuid": lowered])
+      return
+    }
     // Persisted as well as emitted: answering from the lock screen on a
     // terminated app runs this before any JS exists, so the emit reaches
     // nobody and the stored record is the only thing that survives.
@@ -168,10 +179,11 @@ final class CallKitDelegate: NSObject, CXProviderDelegate {
     // Clearing the persisted answer matters specifically here: without it,
     // answering and immediately hanging up from the lock screen leaves a
     // stale record that the next foregrounding tries to reconnect to.
+    let isGroup = store.isGroupCall(action.callUUID)
     store.forgetEverywhere(action.callUUID)
     action.fulfill()
     sink?.emitCallKitEvent(
-      "onEndCall", ["uuid": action.callUUID.uuidString.lowercased()])
+      isGroup ? "onEndGroupCall" : "onEndCall", ["uuid": action.callUUID.uuidString.lowercased()])
   }
 
   func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {

@@ -18,6 +18,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ActionSheet, type ActionSheetOption } from "../../src/components/ActionSheet";
+import { ReactionPickerRow } from "../../src/components/Reactions";
+import { useReactions } from "../../src/hooks/useReactions";
+import { summarize } from "../../src/lib/reactions";
 import { Avatar } from "../../src/components/Avatar";
 import { MediaViewer, type MediaViewerItem } from "../../src/components/MediaViewer";
 import { MessageBubble } from "../../src/components/MessageBubble";
@@ -60,6 +63,8 @@ type CallItem = {
   startedAt: string;
   answeredAt: string | null;
   endedAt: string | null;
+  /** A group call: how many people took part (joined at some point). */
+  group?: { people: number; myStatus: string };
 };
 
 type ChatRow =
@@ -70,6 +75,16 @@ type ChatRow =
 /** "Outgoing video call", "Missed call", "Cancelled call" — what happened,
  * from the viewer's side — plus the talk time when the call connected. */
 function describeCall(call: CallItem, viewerId: string | undefined): { title: string; detail: string | null; failed: boolean } {
+  if (call.group) {
+    const noun = call.kind === "video" ? "Group video call" : "Group call";
+    const missed = call.group.myStatus === "missed" || call.group.myStatus === "declined";
+    let detail: string | null = `${call.group.people} ${call.group.people === 1 ? "person" : "people"}`;
+    if (call.endedAt && !missed) {
+      const secs = Math.max(0, Math.round((new Date(call.endedAt).getTime() - new Date(call.startedAt).getTime()) / 1000));
+      detail += `, ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    }
+    return { title: missed ? `Missed ${noun.toLowerCase()}` : noun, detail, failed: missed };
+  }
   const outgoing = call.callerId === viewerId;
   const video = call.kind === "video";
   const noun = video ? "video call" : "call";
@@ -224,8 +239,24 @@ export default function ConversationScreen() {
         .order("started_at", { ascending: false })
         .limit(200);
       if (!active || !data) return;
-      setCalls(
-        data.map((c) => ({
+      // Calls that grew into group calls show once, as the group call.
+      const { data: groups } = await (supabase as unknown as {
+        from(t: string): { select(c: string): { eq(c: string, v: string): { order(c: string, o: object): Promise<{ data: unknown }> } } };
+      })
+        .from("group_calls")
+        .select("id, kind, created_by, started_at, ended_at, origin_call_id, group_call_members(user_id, status, joined_at)")
+        .eq("origin_conversation_id", id)
+        .order("started_at", { ascending: false });
+      if (!active) return;
+      type GroupRow = {
+        id: string; kind: string; created_by: string; started_at: string; ended_at: string | null; origin_call_id: string | null;
+        group_call_members: { user_id: string; status: string; joined_at: string | null }[];
+      };
+      const groupRows = Array.isArray(groups) ? (groups as GroupRow[]) : [];
+      const absorbed = new Set(groupRows.map((g) => g.origin_call_id).filter(Boolean));
+      const plain: CallItem[] = data
+        .filter((c) => !absorbed.has(c.id))
+        .map((c) => ({
           id: c.id,
           callerId: c.caller_id,
           kind: c.kind as CallItem["kind"],
@@ -233,8 +264,21 @@ export default function ConversationScreen() {
           startedAt: c.started_at,
           answeredAt: c.answered_at,
           endedAt: c.ended_at,
-        }))
-      );
+        }));
+      const grouped: CallItem[] = groupRows.map((g) => ({
+        id: g.id,
+        callerId: g.created_by,
+        kind: g.kind as CallItem["kind"],
+        status: g.ended_at ? "ended" : "active",
+        startedAt: g.started_at,
+        answeredAt: g.started_at,
+        endedAt: g.ended_at,
+        group: {
+          people: g.group_call_members.filter((m) => m.joined_at).length || g.group_call_members.length,
+          myStatus: g.group_call_members.find((m) => m.user_id === user?.id)?.status ?? "left",
+        },
+      }));
+      setCalls([...plain, ...grouped]);
     };
     void load();
     const timer = setInterval(() => void load(), 10_000);
@@ -242,7 +286,7 @@ export default function ConversationScreen() {
       active = false;
       clearInterval(timer);
     };
-  }, [id]);
+  }, [id, user?.id]);
   const rows = useMemo(() => dateSeparatedRows(messages, calls), [messages, calls]);
   // The inline separators in `rows` mark day boundaries in the scrollback,
   // but on a chat spanning only one day (the common case) that leaves
@@ -405,6 +449,8 @@ export default function ConversationScreen() {
   const [isBlocked, setIsBlocked] = useState(false);
   const [editTarget, setEditTarget] = useState<ChatMessage | null>(null);
   const [messageSheetTarget, setMessageSheetTarget] = useState<ChatMessage | null>(null);
+  // Reactions exist in cloud chats only (a Secret Chat's server learns nothing it needn't).
+  const { reactions: reactionMap, react } = useReactions(id, user?.id, isEncrypted === false);
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
   // Set synchronously the instant a picker is requested, so a rapid second
   // tap can't open a second picker before the first one resolves.
@@ -1293,9 +1339,9 @@ export default function ConversationScreen() {
                 const time = new Date(call.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
                 return (
                   <Pressable
-                    onPress={() => (canCall ? handleCall(Platform.OS === "web" ? "audio" : call.kind) : undefined)}
+                    onPress={() => (canCall && !call.group ? handleCall(Platform.OS === "web" ? "audio" : call.kind) : undefined)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${title}${detail ? `, ${detail}` : ""}, ${time}. Call back`}
+                    accessibilityLabel={`${title}${detail ? `, ${detail}` : ""}, ${time}.${call.group ? "" : " Call back"}`}
                     style={[styles.callRow, own ? styles.callRowOwn : styles.callRowPeer]}
                   >
                     <View style={[styles.callBubble, { backgroundColor: own ? theme.accent : theme.surfaceElevated }]}>
@@ -1313,7 +1359,7 @@ export default function ConversationScreen() {
                           </Text>
                         </View>
                       </View>
-                      <Ionicons name={call.kind === "video" ? "videocam-outline" : "call-outline"} size={24} color={own ? "#FFFFFF" : theme.accent} />
+                      <Ionicons name={call.group ? "people-outline" : call.kind === "video" ? "videocam-outline" : "call-outline"} size={24} color={own ? "#FFFFFF" : theme.accent} />
                     </View>
                   </Pressable>
                 );
@@ -1370,6 +1416,8 @@ export default function ConversationScreen() {
                   onRetryDecryption={retryDecryption}
                   onRetrySend={retrySend}
                   onOpenMedia={handleOpenMedia}
+                  reactions={isEncrypted === false ? summarize(reactionMap.get(item.id), user?.id) : undefined}
+                  onReact={isEncrypted === false ? react : undefined}
                 />
               );
             }}
@@ -1557,6 +1605,19 @@ export default function ConversationScreen() {
         visible={!!messageSheetTarget}
         onClose={() => setMessageSheetTarget(null)}
         options={messageSheetTarget ? buildMessageSheetOptions(messageSheetTarget) : []}
+        header={
+          messageSheetTarget && isEncrypted === false && !messageSheetTarget.pending && !messageSheetTarget.failed
+            ? (close) => (
+                <ReactionPickerRow
+                  current={reactionMap.get(messageSheetTarget.id)?.get(user?.id ?? "") ?? null}
+                  onPick={(emoji) => {
+                    close();
+                    void react(messageSheetTarget.id, emoji);
+                  }}
+                />
+              )
+            : undefined
+        }
       />
 
       <ActionSheet

@@ -6,6 +6,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { Button } from "../../src/components/Button";
 import { useTheme } from "../../src/hooks/useTheme";
+import { setLanguage, t, useLanguage } from "../../src/lib/i18n";
 import { spacing } from "../../src/theme";
 
 const NATIVE_DRIVER = Platform.OS !== "web";
@@ -44,6 +45,7 @@ export default function WelcomeScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const reduced = useReducedMotion();
+  const language = useLanguage();
 
   // Entrance: icon, then title, tagline, subtitle, then the buttons.
   const icon = useRef(new Animated.Value(0)).current;
@@ -154,18 +156,26 @@ export default function WelcomeScreen() {
             />
           </View>
           <Animated.Text style={[styles.title, { color: theme.text }, rise(lines[0])]}>Televo</Animated.Text>
-          <Animated.Text style={[styles.tagline, rise(lines[1])]}>Free · Fast · Simple</Animated.Text>
+          <Animated.Text style={[styles.tagline, rise(lines[1])]}>{t("Free · Fast · Simple")}</Animated.Text>
           <Animated.Text style={[styles.subtitle, { color: theme.textSecondary }, rise(lines[2])]}>
-            Private messages and calls. Secret Chats only the two of you can read.
+            {t("Private messages and calls. Secret Chats only the two of you can read.")}
           </Animated.Text>
         </View>
 
         <Animated.View style={[styles.actions, rise(actions, 24)]}>
-          <Button title="Continue with Email" onPress={() => router.push("/(auth)/sign-in")} />
+          <Button title={t("Continue with Email")} onPress={() => router.push("/(auth)/sign-in")} />
           <Button
-            title="Log in with QR Code"
+            title={t("Log in with QR Code")}
             variant="ghost"
             onPress={() => router.push("/(auth)/qr-sign-in")}
+          />
+          {/* Always shown in the OTHER language's own words, so someone who
+              cannot read the current screen can still find it. */}
+          <Button
+            title={language === "ru" ? "Continue in English" : "Продолжить на русском"}
+            variant="ghost"
+            onPress={() => setLanguage(language === "ru" ? "en" : "ru")}
+            accessibilityLabel={language === "ru" ? "Continue in English" : "Продолжить на русском"}
           />
         </Animated.View>
       </SafeAreaView>

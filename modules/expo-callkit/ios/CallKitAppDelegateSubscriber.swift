@@ -135,6 +135,34 @@ extension CallKitAppDelegateSubscriber: PKPushRegistryDelegate {
     let callerName = data["callerName"] as? String ?? "Televo"
     let hasVideo = (data["kind"] as? String) == "video"
 
+    // An invitation to a group call (send-group-call-push). Reported under
+    // the group call's id and handed to useGroupCall, never to the 1:1 call
+    // manager.
+    if let groupCallId = data["groupCallId"] as? String {
+      guard let groupUUID = UUID(uuidString: groupCallId) else {
+        reportUnidentifiedCall(callerName: callerName, completion: completion)
+        return
+      }
+      store.markGroupCall(groupUUID)
+      let update = CXCallUpdate()
+      update.remoteHandle = CXHandle(type: .generic, value: callerName)
+      update.localizedCallerName = callerName
+      update.hasVideo = hasVideo
+      update.supportsHolding = false
+      update.supportsGrouping = false
+      update.supportsUngrouping = false
+      update.supportsDTMF = false
+      CallKitProvider.shared().reportNewIncomingCall(with: groupUUID, update: update) { error in
+        if let error {
+          NSLog("[CallKit] reportNewIncomingCall (group) failed for \(groupCallId): \(error)")
+        } else {
+          self.store.persistPendingGroupCall(groupCallId)
+        }
+        completion()
+      }
+      return
+    }
+
     guard
       let callId = data["callId"] as? String,
       let callUUID = UUID(uuidString: callId)

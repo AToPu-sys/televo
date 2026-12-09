@@ -9,12 +9,14 @@
  * else (RLS, SECURITY DEFINER guards, E2EE) assumes the account itself is not
  * attacker-controlled.
  */
+import { t } from "./i18n";
+
 export const MIN_PASSWORD_LENGTH = 10;
 
 /** Returns an error message, or null when the password is acceptable. */
 export function validatePassword(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+    return t("Password must be at least {n} characters.", { n: MIN_PASSWORD_LENGTH });
   }
   // Length is the property that actually matters against offline guessing, so
   // this stays deliberately simple rather than demanding symbol classes — a

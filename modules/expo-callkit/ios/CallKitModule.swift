@@ -22,7 +22,9 @@ public class CallKitModule: Module, CallKitEventSink {
       "onMuteChanged",
       "onAudioSessionActivated",
       "onVoipToken",
-      "onProviderReset"
+      "onProviderReset",
+      "onAnswerGroupCall",
+      "onEndGroupCall"
     )
 
     OnCreate {
@@ -62,6 +64,51 @@ public class CallKitModule: Module, CallKitEventSink {
 
     Function("consumePendingIncomingCall") { () -> [String: String]? in
       self.store.consumePendingIncomingCall()
+    }
+
+    Function("consumePendingGroupCall") { () -> String? in
+      self.store.consumePendingGroupCall()
+    }
+
+    Function("consumeAnsweredGroupCall") { () -> String? in
+      self.store.consumeAnsweredGroupCall()
+    }
+
+    /// Reports an incoming group call from JS (the invitation reached the
+    /// app over Realtime). Same uuid as a VoIP push for it would use, so
+    /// whichever arrives second is refused as a duplicate.
+    Function("reportIncomingGroupCall") { (uuid: String, displayName: String, hasVideo: Bool) in
+      guard let callUUID = UUID(uuidString: uuid) else { return }
+      self.store.markGroupCall(callUUID)
+      let update = CXCallUpdate()
+      update.remoteHandle = CXHandle(type: .generic, value: displayName)
+      update.localizedCallerName = displayName
+      update.hasVideo = hasVideo
+      update.supportsHolding = false
+      update.supportsGrouping = false
+      update.supportsUngrouping = false
+      update.supportsDTMF = false
+      CallKitProvider.shared().reportNewIncomingCall(with: callUUID, update: update) { error in
+        if let error {
+          NSLog("[CallKit] reportNewIncomingCall (group) failed: \(error)")
+        }
+      }
+    }
+
+    /// A group call this phone started or was moved into from a 1:1 call:
+    /// shown by the system as an ongoing call (lock screen, Dynamic Island).
+    Function("reportOutgoingGroupCall") { (uuid: String, displayName: String) in
+      guard let callUUID = UUID(uuidString: uuid) else { return }
+      self.store.markGroupCall(callUUID)
+      let handle = CXHandle(type: .generic, value: displayName)
+      let action = CXStartCallAction(call: callUUID, handle: handle)
+      self.callController.request(CXTransaction(action: action)) { error in
+        if let error {
+          NSLog("[CallKit] reportOutgoingGroupCall failed: \(error)")
+          return
+        }
+        CallKitProvider.shared().reportOutgoingCall(with: callUUID, connectedAt: nil)
+      }
     }
 
     // MARK: Audio session state

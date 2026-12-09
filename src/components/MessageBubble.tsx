@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../hooks/useTheme";
@@ -14,6 +14,8 @@ import { isProtocolBody } from "../lib/protocolChat";
 import { describeGroupEvent } from "../lib/groupEvents";
 import { cachedMediaUri } from "../lib/mediaCache";
 import { VoiceMessage } from "./VoiceMessage";
+import { ReactionBurst, ReactionChips } from "./Reactions";
+import type { ReactionSummary } from "../lib/reactions";
 import { radius, spacing } from "../theme";
 
 type ReplyPreview = { senderName: string; text: string };
@@ -43,7 +45,13 @@ type MessageBubbleProps = {
   /** Shown above an incoming message in a group, on the first message of a
    * run from the same sender — otherwise nobody can tell who wrote what. */
   senderName?: string | null;
+  /** Reactions under the message, from useReactions (cloud chats only). */
+  reactions?: ReactionSummary[];
+  /** Tap on a chip: react with this emoji, or null to take mine back. */
+  onReact?: (messageId: string, emoji: string | null) => void;
 };
+
+const reactionsKey = (r?: ReactionSummary[]) => (r && r.length ? r.map((x) => `${x.emoji}${x.count}${x.mine ? "*" : ""}`).join("|") : "");
 
 function MessageBubbleComponent({
   message,
@@ -56,8 +64,27 @@ function MessageBubbleComponent({
   onRetrySend,
   onOpenMedia,
   senderName,
+  reactions,
+  onReact,
 }: MessageBubbleProps) {
   const { theme } = useTheme();
+
+  // A little burst when a reaction is ADDED while the bubble is on screen
+  // (mine or someone else's); never when the chat is first drawn.
+  const seen = useRef<Map<string, number> | null>(null);
+  const [burst, setBurst] = useState<{ emoji: string; n: number } | null>(null);
+  useEffect(() => {
+    const now = new Map((reactions ?? []).map((r) => [r.emoji, r.count] as const));
+    const before = seen.current;
+    seen.current = now;
+    if (!before) return;
+    for (const [emoji, count] of now) {
+      if (count > (before.get(emoji) ?? 0)) {
+        setBurst((b) => ({ emoji, n: (b?.n ?? 0) + 1 }));
+        break;
+      }
+    }
+  }, [reactions]);
 
   if (message.kind === "system") {
     return (
@@ -194,6 +221,14 @@ function MessageBubbleComponent({
         {isOwn && message.failed && onRetrySend ? (
           <Text style={[styles.retryLabel, { color: theme.danger }]}>Not sent. Tap to retry.</Text>
         ) : null}
+        {reactions && reactions.length && onReact ? (
+          <ReactionChips
+            items={reactions}
+            ownBubble={isOwn}
+            onToggle={(emoji, mine) => onReact(message.id, mine ? null : emoji)}
+          />
+        ) : null}
+        <ReactionBurst signal={burst} />
       </Pressable>
     </View>
   );
@@ -230,6 +265,7 @@ export const MessageBubble = memo(MessageBubbleComponent, (prev, next) => {
     prev.isOwn === next.isOwn &&
     prev.peerLastReadAt === next.peerLastReadAt &&
     prev.onLongPress === next.onLongPress &&
+    reactionsKey(prev.reactions) === reactionsKey(next.reactions) &&
     prev.replyPreview?.text === next.replyPreview?.text &&
     prev.replyPreview?.senderName === next.replyPreview?.senderName &&
     prev.senderName === next.senderName &&

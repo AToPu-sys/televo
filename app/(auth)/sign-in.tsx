@@ -13,6 +13,7 @@ import { Button } from "../../src/components/Button";
 import { TextField } from "../../src/components/TextField";
 import { useAuth } from "../../src/hooks/useAuth";
 import { useTheme } from "../../src/hooks/useTheme";
+import { t, useLanguage } from "../../src/lib/i18n";
 import { spacing } from "../../src/theme";
 
 /** Translates a raw Supabase Auth error into what actually happened and, where
@@ -22,7 +23,7 @@ import { spacing } from "../../src/theme";
  * reads the same "wait a minute" message as one hit on the original attempt,
  * rather than the resend path showing Supabase's raw GoTrue text instead. */
 function describeAuthError(caught: unknown, awaitingEmailCode: boolean): string {
-  const raw = caught instanceof Error ? caught.message : "Something went wrong.";
+  const raw = caught instanceof Error ? caught.message : t("Something went wrong.");
   // One account per phone number and per email is enforced by a unique
   // index on profiles.phone and by Supabase Auth respectively, but both
   // surface as raw database/API text ("duplicate key value violates unique
@@ -32,10 +33,10 @@ function describeAuthError(caught: unknown, awaitingEmailCode: boolean): string 
   // OTP failures come back as raw GoTrue text ("Token has expired or is
   // invalid"), which reads like a crash rather than "check the code".
   if (awaitingEmailCode && (lowered.includes("token") || lowered.includes("otp"))) {
-    return "That code is wrong or has expired. Check your email, or start over.";
+    return t("That code is wrong or has expired. Check your email, or start over.");
   }
   if (lowered.includes("rate limit") || lowered.includes("too many")) {
-    return "Too many attempts. Wait a minute before trying again.";
+    return t("Too many attempts. Wait a minute before trying again.");
   }
   // GoTrue's own text for auth.users.banned_until being in the future — the
   // same mechanism delete_own_account() sets permanently (063_soft_delete_account.sql),
@@ -43,17 +44,17 @@ function describeAuthError(caught: unknown, awaitingEmailCode: boolean): string 
   // sign back in. Also covers a moderation suspension, which uses the same
   // column via a different path.
   if (lowered.includes("banned")) {
-    return "This account is no longer available.";
+    return t("This account is no longer available.");
   }
   if (lowered.includes("phone") && lowered.includes("duplicate")) {
-    return "That phone number is already used by another account. Sign in instead, or use a different number.";
+    return t("That phone number is already used by another account. Sign in instead, or use a different number.");
   }
   if (
     lowered.includes("already registered") ||
     lowered.includes("already been registered") ||
     (lowered.includes("email") && lowered.includes("duplicate"))
   ) {
-    return "An account with this email already exists. Sign in instead, or reset your password.";
+    return t("An account with this email already exists. Sign in instead, or reset your password.");
   }
   return raw;
 }
@@ -68,6 +69,7 @@ const PASSWORD_ONLY_REVIEW_ACCOUNTS = new Set([
 ]);
 
 export default function SignInScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const {
@@ -104,7 +106,7 @@ export default function SignInScreen() {
     setBusy(true);
     try {
       await resendConfirmation(email);
-      setNotice(`Confirmation link sent again to ${email.trim()}. Check your spam folder too.`);
+      setNotice(t("Confirmation link sent again to {email}. Check your spam folder too.", { email: email.trim() }));
     } catch (caught) {
       setError(describeAuthError(caught, false));
     } finally {
@@ -127,7 +129,7 @@ export default function SignInScreen() {
     try {
       await sendEmailCode(email);
       setEmailCode("");
-      setNotice(`Sent a new code to ${email.trim()}.`);
+      setNotice(t("Sent a new code to {email}.", { email: email.trim() }));
     } catch (caught) {
       setError(describeAuthError(caught, true));
     } finally {
@@ -141,11 +143,11 @@ export default function SignInScreen() {
 
     if (awaitingEmailCode) {
       if (emailCode.trim().length < 6) {
-        setError("Enter the 6-digit code from your email.");
+        setError(t("Enter the 6-digit code from your email."));
         return;
       }
     } else if (!email.trim() || !password) {
-      setError("Email and password are required.");
+      setError(t("Email and password are required."));
       return;
     }
     // Sign-up previously accepted any non-empty password — see
@@ -170,7 +172,7 @@ export default function SignInScreen() {
     // instead of the app exposing an open directory of every user — the
     // previous "browse everyone" contacts tab this replaces.
     if (isSignUp && !isPlausiblePhone(phone)) {
-      setError("A phone number is required — it's how friends find you.");
+      setError(t("A phone number is required — it's how friends find you."));
       return;
     }
 
@@ -192,7 +194,9 @@ export default function SignInScreen() {
         });
         if (needsConfirmation) {
           setNotice(
-            `We've sent a confirmation link to ${email.trim()}. Open it on this device to verify your account, then come back here and sign in.`
+            t("We've sent a confirmation link to {email}. Open it on this device to verify your account, then come back here and sign in.", {
+              email: email.trim(),
+            })
           );
           setAwaitingConfirmation(true);
           setMode("sign-in");
@@ -210,7 +214,7 @@ export default function SignInScreen() {
         await verifyPasswordOnly(email, password);
         await sendEmailCode(email);
         setAwaitingEmailCode(true);
-        setNotice(`We sent a 6-digit code to ${email.trim()}. Enter it to finish signing in.`);
+        setNotice(t("We sent a 6-digit code to {email}. Enter it to finish signing in.", { email: email.trim() }));
       }
       // On success the root navigator redirects; nothing to do here.
     } catch (caught) {
@@ -230,7 +234,7 @@ export default function SignInScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t("Go back")}
             style={styles.back}
             hitSlop={12}
           >
@@ -238,17 +242,17 @@ export default function SignInScreen() {
           </Pressable>
 
           <Text style={[styles.title, { color: theme.text }]}>
-            {isSignUp ? "Create account" : "Welcome back"}
+            {isSignUp ? t("Create account") : t("Welcome back")}
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             {isSignUp
-              ? "Pick a username your friends can find you by."
-              : "Sign in with your email and password."}
+              ? t("Pick a username your friends can find you by.")
+              : t("Sign in with your email and password.")}
           </Text>
 
           <View style={styles.form}>
             <TextField
-              label="Email"
+              label={t("Email")}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -259,7 +263,7 @@ export default function SignInScreen() {
             />
             {!awaitingEmailCode ? (
               <TextField
-                label="Password"
+                label={t("Password")}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -270,41 +274,41 @@ export default function SignInScreen() {
               />
             ) : (
               <TextField
-                label="Email code"
+                label={t("Email code")}
                 value={emailCode}
                 onChangeText={setEmailCode}
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 placeholder="123456"
-                hint="Check your inbox — the code expires shortly."
+                hint={t("Check your inbox — the code expires shortly.")}
               />
             )}
 
             {isSignUp ? (
               <>
                 <TextField
-                  label="Username"
+                  label={t("Username")}
                   value={username}
                   onChangeText={setUsername}
                   autoCapitalize="none"
                   placeholder="jane_doe"
-                  hint="3–24 characters. Letters, numbers, underscore, dot."
+                  hint={t("4–24 characters. Letters, numbers, underscore, dot.")}
                 />
                 <TextField
-                  label="Display name"
+                  label={t("Display name")}
                   value={displayName}
                   onChangeText={setDisplayName}
                   placeholder="Jane Doe"
-                  hint="Optional — defaults to your username."
+                  hint={t("Optional — defaults to your username.")}
                 />
                 <TextField
-                  label="Phone number"
+                  label={t("Phone number")}
                   value={phone}
                   onChangeText={setPhone}
                   keyboardType="phone-pad"
                   autoComplete="tel"
                   placeholder="+1 415 555 2671"
-                  hint="Required — lets friends find you from their contacts, and is never shown to anyone who doesn't already have it saved."
+                  hint={t("Required — lets friends find you from their contacts, and is never shown to anyone who doesn't already have it saved.")}
                 />
               </>
             ) : null}
@@ -319,29 +323,29 @@ export default function SignInScreen() {
                 policy has to be reachable from inside the app. */}
             {isSignUp ? (
               <Text style={[styles.legal, { color: theme.textSecondary }]}>
-                By creating an account you agree to the{" "}
+                {t("By creating an account you agree to the")}{" "}
                 <Text
                   style={[styles.legalLink, { color: theme.accent }]}
                   onPress={() => Linking.openURL(TERMS_URL)}
                   accessibilityRole="link"
                 >
-                  Terms of Service
+                  {t("Terms of Service")}
                 </Text>{" "}
-                and{" "}
+                {t("and")}{" "}
                 <Text
                   style={[styles.legalLink, { color: theme.accent }]}
                   onPress={() => Linking.openURL(PRIVACY_URL)}
                   accessibilityRole="link"
                 >
-                  Privacy Policy
+                  {t("Privacy Policy")}
                 </Text>
-                , including a zero-tolerance policy for abusive content.
+                {t(", including a zero-tolerance policy for abusive content.")}
               </Text>
             ) : null}
 
             <Button
               title={
-                isSignUp ? "Create account" : awaitingEmailCode ? "Verify and sign in" : "Continue"
+                isSignUp ? t("Create account") : awaitingEmailCode ? t("Verify and sign in") : t("Continue")
               }
               onPress={handleSubmit}
               loading={busy}
@@ -349,13 +353,13 @@ export default function SignInScreen() {
             {awaitingEmailCode ? (
               <>
                 <Button
-                  title="Resend code"
+                  title={t("Resend code")}
                   variant="ghost"
                   onPress={() => void handleResendCode()}
                   loading={busy}
                 />
                 <Button
-                  title="Use a different account"
+                  title={t("Use a different account")}
                   variant="ghost"
                   onPress={() => {
                     setAwaitingEmailCode(false);
@@ -368,21 +372,21 @@ export default function SignInScreen() {
             ) : null}
             {!isSignUp ? (
               <Button
-                title="Forgot password?"
+                title={t("Forgot password?")}
                 variant="ghost"
                 onPress={() => router.push("/(auth)/forgot-password")}
               />
             ) : null}
             {awaitingConfirmation && !isSignUp ? (
               <Button
-                title="Resend confirmation email"
+                title={t("Resend confirmation email")}
                 variant="ghost"
                 onPress={handleResend}
                 loading={busy}
               />
             ) : null}
             <Button
-              title={isSignUp ? "I already have an account" : "Create a new account"}
+              title={isSignUp ? t("I already have an account") : t("Create a new account")}
               variant="ghost"
               onPress={() => {
                 setMode(isSignUp ? "sign-in" : "sign-up");

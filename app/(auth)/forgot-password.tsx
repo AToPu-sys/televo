@@ -8,9 +8,11 @@ import { Button } from "../../src/components/Button";
 import { TextField } from "../../src/components/TextField";
 import { useAuth } from "../../src/hooks/useAuth";
 import { useTheme } from "../../src/hooks/useTheme";
+import { t, useLanguage } from "../../src/lib/i18n";
 import { spacing } from "../../src/theme";
 
 export default function ForgotPasswordScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { sendPasswordReset } = useAuth();
@@ -23,7 +25,7 @@ export default function ForgotPasswordScreen() {
   async function handleSubmit() {
     setError(null);
     if (!email.trim()) {
-      setError("Enter the email you signed up with.");
+      setError(t("Enter the email you signed up with."));
       return;
     }
 
@@ -32,7 +34,7 @@ export default function ForgotPasswordScreen() {
       await sendPasswordReset(email);
       setSent(true);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't send the reset email.");
+      setError(caught instanceof Error ? caught.message : t("Couldn't send the reset email."));
     } finally {
       setBusy(false);
     }
@@ -48,31 +50,29 @@ export default function ForgotPasswordScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t("Go back")}
             style={styles.back}
             hitSlop={12}
           >
             <Ionicons name="chevron-back" size={26} color={theme.accent} />
           </Pressable>
 
-          <Text style={[styles.title, { color: theme.text }]}>Reset password</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t("Reset password")}</Text>
 
           {sent ? (
             <>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                If an account exists for {email.trim()}, a reset link is on its way. Open it on
-                this device to choose a new password. Check your spam folder if it doesn&apos;t
-                arrive within a few minutes.
+                {t("If an account exists for {email}, a reset link is on its way. Open it on this device to choose a new password. Check your spam folder if it doesn't arrive within a few minutes.", { email: email.trim() })}
               </Text>
-              <Button title="Back to sign in" onPress={() => router.back()} />
+              <Button title={t("Back to sign in")} onPress={() => router.back()} />
             </>
           ) : (
             <>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                Enter your email and we&apos;ll send you a link to set a new password.
+                {t("Enter your email and we'll send you a link to set a new password.")}
               </Text>
               <TextField
-                label="Email"
+                label={t("Email")}
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -81,7 +81,7 @@ export default function ForgotPasswordScreen() {
                 placeholder="you@example.com"
               />
               {error ? <Text style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
-              <Button title="Send reset link" onPress={handleSubmit} loading={busy} />
+              <Button title={t("Send reset link")} onPress={handleSubmit} loading={busy} />
             </>
           )}
         </ScrollView>

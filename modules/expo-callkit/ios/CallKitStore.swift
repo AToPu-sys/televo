@@ -10,6 +10,11 @@ enum CallKitStorageKey {
   static let pendingVoipToken = "televo.callkit.pendingVoipToken"
   static let pendingIncomingCall = "televo.callkit.pendingIncomingCall"
   static let answeredCall = "televo.callkit.answeredCall"
+  /// Group calls (useGroupCall) are kept apart from 1:1 calls: their ids
+  /// name group_calls rows, not calls rows, and the 1:1 call manager must
+  /// never try to answer one.
+  static let pendingGroupCall = "televo.callkit.pendingGroupCall"
+  static let answeredGroupCall = "televo.callkit.answeredGroupCall"
 }
 
 /// All mutable CallKit state, behind one lock.
@@ -64,6 +69,23 @@ final class CallKitStore {
   /// call that was otherwise perfectly connected: audio for the first
   /// moments, then silence.
   private var liveCalls = Set<UUID>()
+
+  /// Calls reported to CallKit that are group calls. Answer and end actions
+  /// for these go to useGroupCall (onAnswerGroupCall / onEndGroupCall)
+  /// instead of the 1:1 call manager.
+  private var groupCalls = Set<UUID>()
+
+  func markGroupCall(_ uuid: UUID) {
+    lock.lock()
+    defer { lock.unlock() }
+    groupCalls.insert(uuid)
+  }
+
+  func isGroupCall(_ uuid: UUID) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return groupCalls.contains(uuid)
+  }
 
   var hasLiveCall: Bool {
     lock.lock()
@@ -163,6 +185,7 @@ final class CallKitStore {
     answeredInCallKitUI.remove(uuid)
     mutedInApp.remove(uuid)
     liveCalls.remove(uuid)
+    groupCalls.remove(uuid)
 
     // Clearing the audio-session flag here is what makes calls after the
     // FIRST one audible again.
@@ -208,6 +231,12 @@ final class CallKitStore {
     {
       defaults.removeObject(forKey: CallKitStorageKey.pendingIncomingCall)
     }
+    if defaults.string(forKey: CallKitStorageKey.answeredGroupCall) == lowered {
+      defaults.removeObject(forKey: CallKitStorageKey.answeredGroupCall)
+    }
+    if defaults.string(forKey: CallKitStorageKey.pendingGroupCall) == lowered {
+      defaults.removeObject(forKey: CallKitStorageKey.pendingGroupCall)
+    }
   }
 
   func reset() {
@@ -216,11 +245,14 @@ final class CallKitStore {
     answeredInCallKitUI.removeAll()
     mutedInApp.removeAll()
     liveCalls.removeAll()
+    groupCalls.removeAll()
     audioSessionActive = false
     lock.unlock()
 
     UserDefaults.standard.removeObject(forKey: CallKitStorageKey.answeredCall)
     UserDefaults.standard.removeObject(forKey: CallKitStorageKey.pendingIncomingCall)
+    UserDefaults.standard.removeObject(forKey: CallKitStorageKey.pendingGroupCall)
+    UserDefaults.standard.removeObject(forKey: CallKitStorageKey.answeredGroupCall)
   }
 
   // MARK: Persisted records drained by JS on startup
@@ -276,5 +308,29 @@ final class CallKitStore {
 
   func clearVoipToken() {
     UserDefaults.standard.removeObject(forKey: CallKitStorageKey.pendingVoipToken)
+  }
+
+  // MARK: Group calls
+
+  func persistPendingGroupCall(_ id: String) {
+    UserDefaults.standard.set(id.lowercased(), forKey: CallKitStorageKey.pendingGroupCall)
+    UserDefaults.standard.synchronize()
+  }
+
+  func consumePendingGroupCall() -> String? {
+    let value = UserDefaults.standard.string(forKey: CallKitStorageKey.pendingGroupCall)
+    UserDefaults.standard.removeObject(forKey: CallKitStorageKey.pendingGroupCall)
+    return value
+  }
+
+  func persistAnsweredGroupCall(_ uuid: UUID) {
+    UserDefaults.standard.set(uuid.uuidString.lowercased(), forKey: CallKitStorageKey.answeredGroupCall)
+    UserDefaults.standard.synchronize()
+  }
+
+  func consumeAnsweredGroupCall() -> String? {
+    let value = UserDefaults.standard.string(forKey: CallKitStorageKey.answeredGroupCall)
+    UserDefaults.standard.removeObject(forKey: CallKitStorageKey.answeredGroupCall)
+    return value
   }
 }

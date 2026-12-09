@@ -5,7 +5,20 @@
 // 1:1 connection to the router.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
+import {
+  consumeAnsweredGroupCall,
+  consumePendingGroupCall,
+  endCallKitCall,
+  onCallKitAnswerGroupCall,
+  onCallKitEndGroupCall,
+  onCallKitMuteChanged,
+  onCallKitProviderReset,
+  reportIncomingCallAnswered,
+  reportIncomingGroupCall,
+  reportMuteState,
+  reportOutgoingGroupCall,
+} from "expo-callkit";
 
 import { SfuConnection, groupCallsAvailable, type RemoteParticipant } from "../lib/groupCall/sfu";
 import { supabase } from "../lib/supabase";
@@ -48,6 +61,22 @@ async function rpc<T = unknown>(fn: string, args: object): Promise<T> {
   return data as T;
 }
 
+/** An invitation rings for a minute (group_call_expire_ringing in 099). */
+const RING_MS = 60_000;
+
+/** What the system call screen shows: the people already in the call. */
+async function callTitle(state: GroupCallState, me: string): Promise<string> {
+  const ids = state.members.filter((m) => m.user_id !== me && m.status === "joined").map((m) => m.user_id);
+  if (ids.length === 0) return "Group call";
+  const { data } = await supabase.from("profiles").select("id, display_name").in("id", ids.slice(0, 3));
+  const names = ((data ?? []) as { display_name: string }[]).map((p) => p.display_name.split(" ")[0]).filter(Boolean);
+  if (names.length === 0) return "Group call";
+  const more = ids.length - names.length;
+  return more > 0 ? `${names.join(", ")} +${more}` : names.join(", ");
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function GroupCallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id;
@@ -58,6 +87,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const connectionRef = useRef<SfuConnection | null>(null);
+  /** The call a connection is being opened for (the hand-off can take a moment). */
+  const startingRef = useRef<string | null>(null);
   const [, setTick] = useState(0);
   /** Calls this phone left: a later event must not pull it back in. */
   const leftRef = useRef(new Set<string>());
@@ -111,6 +142,13 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
 
   const callIdRef = useRef<string | null>(null);
   callIdRef.current = call?.id ?? null;
+  const phaseRef = useRef<GroupCallPhase>("idle");
+  phaseRef.current = phase;
+  const oneToOnePhaseRef = useRef(oneToOne.state.phase);
+  oneToOnePhaseRef.current = oneToOne.state.phase;
+  /** The group call the system call screen (CallKit) knows about, if any. */
+  const callKitRef = useRef<{ id: string; answered: boolean } | null>(null);
+  const ios = Platform.OS === "ios";
 
   // Connect to the router whenever this phone is "joined" in a live call it
   // has not left; disconnect when that stops being true.
@@ -121,19 +159,37 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       if (connectionRef.current) disconnect("left");
       return;
     }
-    if (connectionRef.current) return;
+    if (connectionRef.current || startingRef.current === call.id) return;
+    startingRef.current = call.id;
 
-    // Our 1:1 call just became this group call: drop the 1:1 connection.
-    if (call.origin_call_id && oneToOne.state.phase !== "idle" && oneToOne.state.phase !== "ended") {
-      void oneToOne.hangup();
-    }
+    const handOff = !!call.origin_call_id && oneToOne.state.phase !== "idle" && oneToOne.state.phase !== "ended";
     const video = call.kind === "video";
     setCameraOn(video);
     setMuted(false);
+    const state = call;
+    const myId = userId;
     void (async () => {
+      // Our 1:1 call just became this group call: end it first. Its system
+      // call ends with it, and iOS lets go of the audio session; the group
+      // call is reported to the system only after that, so the microphone is
+      // opened inside the group call's own session rather than one being
+      // torn down.
+      if (handOff) {
+        void oneToOne.hangup();
+        for (let i = 0; i < 30 && oneToOnePhaseRef.current !== "idle" && oneToOnePhaseRef.current !== "ended"; i++) {
+          await sleep(100);
+        }
+      }
+      if (ios && callKitRef.current?.id !== state.id) {
+        callKitRef.current = { id: state.id, answered: true };
+        reportOutgoingGroupCall(state.id, await callTitle(state, myId));
+        await sleep(300);
+      }
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) return;
+      if (startingRef.current === state.id) startingRef.current = null;
+      // Left (or the call ended) while the hand-off was under way.
+      if (!token || leftRef.current.has(state.id) || callIdRef.current !== state.id || connectionRef.current) return;
       const connection = new SfuConnection(call.id, token, video, {
         onParticipants: (list) => setRemotes(list),
         onConnected: () => setConnected(true),
@@ -191,10 +247,20 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const accept = useCallback(async () => {
-    if (!callIdRef.current) return;
-    leftRef.current.delete(callIdRef.current);
-    await rpc("join_group_call", { p_group: callIdRef.current });
-  }, []);
+    const id = callIdRef.current;
+    if (!id) return;
+    leftRef.current.delete(id);
+    if (ios && callKitRef.current?.id === id && !callKitRef.current.answered) {
+      callKitRef.current.answered = true;
+      reportIncomingCallAnswered(id);
+    }
+    try {
+      await rpc("join_group_call", { p_group: id });
+    } catch (error) {
+      setCall(null);
+      Alert.alert("Group call", error instanceof Error ? error.message : "Could not join the call.");
+    }
+  }, [ios]);
 
   const decline = useCallback(async () => {
     const id = callIdRef.current;
@@ -224,9 +290,11 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       connectionRef.current?.setMuted(!m);
+      const id = callIdRef.current;
+      if (ios && id && callKitRef.current?.id === id) reportMuteState(id, !m);
       return !m;
     });
-  }, []);
+  }, [ios]);
 
   const toggleCamera = useCallback(() => {
     setCameraOn((on) => {
@@ -234,6 +302,122 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       return !on;
     });
   }, []);
+
+  // ---- The system call screen (iOS CallKit) ----
+
+  // An invitation that reached the app over Realtime rings on the system
+  // screen as well (lock screen, another app open). A VoIP push for the same
+  // call reports the same id, so whichever comes second is refused.
+  useEffect(() => {
+    if (!ios || phase !== "incoming" || !call || !userId) return;
+    if (callKitRef.current?.id === call.id) return;
+    callKitRef.current = { id: call.id, answered: false };
+    const state = call;
+    void callTitle(state, userId).then((title) => reportIncomingGroupCall(state.id, title, state.kind === "video"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ios, phase, call?.id, userId]);
+
+  // Nobody answered within the minute: stop ringing here too.
+  useEffect(() => {
+    if (phase !== "incoming" || !call) return;
+    const me = call.members.find((m) => m.user_id === userId);
+    const left = RING_MS - (Date.now() - new Date(me?.invited_at ?? Date.now()).getTime());
+    const id = call.id;
+    const t = setTimeout(() => {
+      if (callIdRef.current === id && phaseRef.current === "incoming") setCall(null);
+    }, Math.max(0, left));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, call?.id]);
+
+  // Whenever this phone is no longer ringing or in the call, the system
+  // call ends too: declined, left, ended for everyone, or the invitation ran out.
+  useEffect(() => {
+    if (phase !== "idle") return;
+    const reported = callKitRef.current;
+    if (!reported) return;
+    callKitRef.current = null;
+    endCallKitCall(reported.id, reported.answered ? "hangup" : "missed");
+  }, [phase]);
+
+  /** A group call the system screen knows about, opened before or after JS
+   * was listening: load its state, answer it if the person already did. */
+  const resumeFromCallKit = useCallback(
+    async (id: string, answered: boolean) => {
+      if (!userId) return;
+      const state = await rpc<GroupCallState | null>("my_group_call_state", { p_group: id }).catch(() => null);
+      const mine = state?.members.find((m) => m.user_id === userId)?.status;
+      if (!state || state.ended_at || (mine !== "ringing" && mine !== "joined")) {
+        endCallKitCall(id, "missed");
+        if (callKitRef.current?.id === id) callKitRef.current = null;
+        return;
+      }
+      callKitRef.current = { id, answered: answered || callKitRef.current?.answered === true };
+      leftRef.current.delete(id);
+      setCall(state);
+      if (answered && mine === "ringing") {
+        await rpc("join_group_call", { p_group: id }).catch(() => {
+          endCallKitCall(id, "failed");
+          setCall(null);
+        });
+      }
+    },
+    [userId]
+  );
+
+  // Launched or woken by a VoIP push, or answered on the lock screen while
+  // JS was not running: the native side left a record.
+  useEffect(() => {
+    if (!ios || !userId || !available) return;
+    const check = () => {
+      const pending = consumePendingGroupCall();
+      const answered = consumeAnsweredGroupCall();
+      const id = answered ?? pending;
+      if (id) void resumeFromCallKit(id, !!answered);
+    };
+    check();
+    const sub = AppState.addEventListener("change", (s) => s === "active" && check());
+    return () => sub.remove();
+  }, [ios, userId, available, resumeFromCallKit]);
+
+  // Answer / hang up / mute on the system screen.
+  useEffect(() => {
+    if (!ios) return;
+    const answerSub = onCallKitAnswerGroupCall(({ uuid }) => {
+      consumeAnsweredGroupCall();
+      if (callIdRef.current === uuid && phaseRef.current === "incoming") {
+        callKitRef.current = { id: uuid, answered: true };
+        leftRef.current.delete(uuid);
+        void rpc("join_group_call", { p_group: uuid }).catch(() => setCall(null));
+      } else {
+        void resumeFromCallKit(uuid, true);
+      }
+    });
+    const endSub = onCallKitEndGroupCall(({ uuid }) => {
+      if (callKitRef.current?.id === uuid) callKitRef.current = null;
+      if (callIdRef.current !== uuid) {
+        void rpc("decline_group_call", { p_group: uuid }).catch(() => {});
+        return;
+      }
+      if (phaseRef.current === "incoming") void decline();
+      else void leave();
+    });
+    const muteSub = onCallKitMuteChanged(({ uuid, muted: next }) => {
+      if (callIdRef.current !== uuid) return;
+      connectionRef.current?.setMuted(next);
+      setMuted(next);
+    });
+    const resetSub = onCallKitProviderReset(() => {
+      callKitRef.current = null;
+      if (phaseRef.current === "active" || phaseRef.current === "connecting") void leave();
+    });
+    return () => {
+      answerSub.remove();
+      endSub.remove();
+      muteSub.remove();
+      resetSub.remove();
+    };
+  }, [ios, decline, leave, resumeFromCallKit]);
 
   const value = useMemo<GroupCallValue>(
     () => ({

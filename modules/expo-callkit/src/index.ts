@@ -20,6 +20,8 @@ type CallKitEvents = {
   }) => void;
   onVoipToken: (payload: { token: string }) => void;
   onProviderReset: () => void;
+  onAnswerGroupCall: (payload: { uuid: string }) => void;
+  onEndGroupCall: (payload: { uuid: string }) => void;
 };
 
 type CallKitModuleType = {
@@ -33,6 +35,10 @@ type CallKitModuleType = {
   consumePendingIncomingCall: () => { callId: string; conversationId: string } | null;
   consumeAnsweredCall: () => string | null;
   isCallKitAudioSessionActive: () => boolean;
+  reportIncomingGroupCall?: (uuid: string, displayName: string, hasVideo: boolean) => void;
+  reportOutgoingGroupCall?: (uuid: string, displayName: string) => void;
+  consumePendingGroupCall?: () => string | null;
+  consumeAnsweredGroupCall?: () => string | null;
   addListener: <E extends keyof CallKitEvents>(
     event: E,
     listener: CallKitEvents[E]
@@ -237,4 +243,39 @@ export function consumePendingIncomingCall(): {
  * connected while the app is still asking whether to answer it. */
 export function consumeAnsweredCall(): string | null {
   return nativeModule?.consumeAnsweredCall() ?? null;
+}
+
+// MARK: Group calls
+//
+// Kept apart from the 1:1 functions above: a group call's uuid names a
+// group_calls row, and its answer / end actions arrive as their own events so
+// the 1:1 call manager never sees them. Optional on the native side, so a
+// binary built before these existed simply skips the system call screen.
+
+/** Shows the system incoming-call screen for a group-call invitation. */
+export function reportIncomingGroupCall(uuid: string, displayName: string, hasVideo: boolean): void {
+  nativeModule?.reportIncomingGroupCall?.(uuid, displayName, hasVideo);
+}
+
+/** Shows a group call this phone is in as an ongoing system call. */
+export function reportOutgoingGroupCall(uuid: string, displayName: string): void {
+  nativeModule?.reportOutgoingGroupCall?.(uuid, displayName);
+}
+
+/** The group call a VoIP push woke this launch for, if any (read once). */
+export function consumePendingGroupCall(): string | null {
+  return nativeModule?.consumePendingGroupCall?.() ?? null;
+}
+
+/** A group call answered from the system screen before JS was listening. */
+export function consumeAnsweredGroupCall(): string | null {
+  return nativeModule?.consumeAnsweredGroupCall?.() ?? null;
+}
+
+export function onCallKitAnswerGroupCall(listener: (payload: { uuid: string }) => void): { remove: () => void } {
+  return listen("onAnswerGroupCall", listener);
+}
+
+export function onCallKitEndGroupCall(listener: (payload: { uuid: string }) => void): { remove: () => void } {
+  return listen("onEndGroupCall", listener);
 }

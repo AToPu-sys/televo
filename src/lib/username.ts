@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { supabase } from "./supabase";
 
 /** Codes returned by check_username() (scripts/sql/067_username_rules.sql)
@@ -26,7 +27,7 @@ const MESSAGES: Record<UsernameProblem, string> = {
 };
 
 export function usernameProblemMessage(problem: UsernameProblem): string {
-  return MESSAGES[problem];
+  return t(MESSAGES[problem]);
 }
 
 export function quickUsernameProblem(username: string): UsernameProblem | null {

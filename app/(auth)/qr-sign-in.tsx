@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTheme } from "../../src/hooks/useTheme";
 import { supabase } from "../../src/lib/supabase";
+import { t, useLanguage } from "../../src/lib/i18n";
 import { spacing } from "../../src/theme";
 
 const { decodeBase64, encodeBase64, encodeUTF8 } = naclUtil;
@@ -51,6 +52,7 @@ type Phase = "loading" | "waiting" | "scanned" | "signing-in" | "denied" | "expi
  * same MFA challenge screen next, same as always.
  */
 export default function QrSignInScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
 
@@ -133,10 +135,10 @@ export default function QrSignInScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Log in with QR Code</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Log in with QR Code")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -150,48 +152,48 @@ export default function QrSignInScreen() {
             </View>
             <Text style={[styles.instructions, { color: theme.text }]}>
               {Platform.OS === "web"
-                ? "Open Televo on your phone, go to Settings → Devices → Connect Device, and point the camera at this code."
-                : "Open Televo on your other phone, go to Settings → Devices → Connect Device, and scan this code."}
+                ? t("Open Televo on your phone, go to Settings → Devices → Connect Device, and point the camera at this code.")
+                : t("Open Televo on your other phone, go to Settings → Devices → Connect Device, and scan this code.")}
             </Text>
           </>
         ) : phase === "scanned" ? (
           <>
             <ActivityIndicator color={theme.accent} size="large" />
             <Text style={[styles.instructions, { color: theme.text }]}>
-              Scanned — confirm on your other device.
+              {t("Scanned — confirm on your other device.")}
             </Text>
           </>
         ) : phase === "signing-in" ? (
           <>
             <ActivityIndicator color={theme.accent} size="large" />
-            <Text style={[styles.instructions, { color: theme.text }]}>Signing in…</Text>
+            <Text style={[styles.instructions, { color: theme.text }]}>{t("Signing in…")}</Text>
           </>
         ) : phase === "denied" ? (
           <>
             <Ionicons name="close-circle-outline" size={48} color={theme.danger} />
             <Text style={[styles.instructions, { color: theme.text }]}>
-              Sign-in was denied on the other device.
+              {t("Sign-in was denied on the other device.")}
             </Text>
             <Pressable onPress={() => void start()} accessibilityRole="button">
-              <Text style={[styles.retryText, { color: theme.accent }]}>Try again</Text>
+              <Text style={[styles.retryText, { color: theme.accent }]}>{t("Try again")}</Text>
             </Pressable>
           </>
         ) : phase === "expired" ? (
           <>
             <Ionicons name="time-outline" size={48} color={theme.textSecondary} />
-            <Text style={[styles.instructions, { color: theme.text }]}>This code expired.</Text>
+            <Text style={[styles.instructions, { color: theme.text }]}>{t("This code expired.")}</Text>
             <Pressable onPress={() => void start()} accessibilityRole="button">
-              <Text style={[styles.retryText, { color: theme.accent }]}>Generate a new code</Text>
+              <Text style={[styles.retryText, { color: theme.accent }]}>{t("Generate a new code")}</Text>
             </Pressable>
           </>
         ) : (
           <>
             <Ionicons name="warning-outline" size={48} color={theme.danger} />
             <Text style={[styles.instructions, { color: theme.text }]}>
-              Something went wrong. Please try again.
+              {t("Something went wrong. Please try again.")}
             </Text>
             <Pressable onPress={() => void start()} accessibilityRole="button">
-              <Text style={[styles.retryText, { color: theme.accent }]}>Try again</Text>
+              <Text style={[styles.retryText, { color: theme.accent }]}>{t("Try again")}</Text>
             </Pressable>
           </>
         )}

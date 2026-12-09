@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   Animated,
   Modal,
@@ -27,6 +27,9 @@ type ActionSheetProps = {
   onClose: () => void;
   title?: string;
   options: ActionSheetOption[];
+  /** Shown above the options (e.g. the reaction row). Gets a function that
+   * closes the sheet. */
+  header?: (close: () => void) => ReactNode;
 };
 
 /**
@@ -36,7 +39,7 @@ type ActionSheetProps = {
  * which renders as a native OS dialog with the platform's own chrome and
  * can't be restyled.
  */
-export function ActionSheet({ visible, onClose, title, options }: ActionSheetProps) {
+export function ActionSheet({ visible, onClose, title, options, header }: ActionSheetProps) {
   const { theme } = useTheme();
   const translateY = useRef(new Animated.Value(300)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -86,6 +89,8 @@ export function ActionSheet({ visible, onClose, title, options }: ActionSheetPro
           {title ? (
             <Text style={[styles.title, { color: theme.textSecondary }]}>{title}</Text>
           ) : null}
+
+          {visible && header ? header(handleClose) : null}
 
           {options.map((option, index) => (
             <Pressable

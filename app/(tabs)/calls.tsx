@@ -18,7 +18,7 @@ export default function CallsScreen() {
   const { placeCall, state: callState } = useCallManager();
 
   function handleCallBack(entry: CallLogEntry) {
-    if (callState.phase !== "idle" || !entry.peerId) return;
+    if (callState.phase !== "idle" || !entry.peerId || entry.group) return;
     void placeCall(entry.conversationId, entry.kind);
   }
 
@@ -50,7 +50,7 @@ export default function CallsScreen() {
           }
           renderItem={({ item }) => (
             <Pressable
-              onPress={() => router.push(`/chat/${item.conversationId}`)}
+              onPress={() => (item.conversationId ? router.push(`/chat/${item.conversationId}`) : undefined)}
               accessibilityRole="button"
               accessibilityLabel={`Chat with ${item.peerName}`}
               style={({ pressed }) => [
@@ -58,10 +58,16 @@ export default function CallsScreen() {
                 { backgroundColor: pressed ? theme.surfaceElevated : "transparent" },
               ]}
             >
-              <Avatar name={item.peerName} uri={item.peerAvatarUrl} size={46} />
+              {item.group ? (
+                <View style={[styles.groupAvatar, { backgroundColor: theme.accent }]}>
+                  <Ionicons name="people" size={24} color="#FFFFFF" />
+                </View>
+              ) : (
+                <Avatar name={item.peerName} uri={item.peerAvatarUrl} size={46} />
+              )}
               <View style={styles.rowBody}>
                 <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                  {item.peerName}
+                  {item.group ? (item.kind === "video" ? "Group video call" : "Group call") : item.peerName}
                 </Text>
                 <View style={styles.rowMeta}>
                   <Ionicons
@@ -76,7 +82,14 @@ export default function CallsScreen() {
                     {formatTimestamp(item.startedAt)}
                   </Text>
                 </View>
+                {item.group && item.group.names.length ? (
+                  <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {item.group.names.slice(0, 3).join(", ")}
+                    {item.group.people - 1 > Math.min(3, item.group.names.length) ? ` +${item.group.people - 1 - Math.min(3, item.group.names.length)}` : ""}
+                  </Text>
+                ) : null}
               </View>
+              {item.group ? null : (
               <Pressable
                 onPress={() => handleCallBack(item)}
                 accessibilityRole="button"
@@ -89,6 +102,7 @@ export default function CallsScreen() {
                   color={theme.accent}
                 />
               </Pressable>
+              )}
             </Pressable>
           )}
         />
@@ -146,5 +160,6 @@ const styles = StyleSheet.create({
   rowMeta: { flexDirection: "row", alignItems: "center", gap: 4 },
   rowSubtitle: { fontSize: 13 },
   rowTime: { fontSize: 13, marginLeft: spacing.xs },
+  groupAvatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 72 },
 });

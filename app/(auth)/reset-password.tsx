@@ -8,11 +8,13 @@ import { TextField } from "../../src/components/TextField";
 import { MIN_PASSWORD_LENGTH, validatePassword } from "../../src/lib/password";
 import { useAuth } from "../../src/hooks/useAuth";
 import { useTheme } from "../../src/hooks/useTheme";
+import { t, useLanguage } from "../../src/lib/i18n";
 import { spacing } from "../../src/theme";
 
 
 
 export default function ResetPasswordScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { updatePassword } = useAuth();
@@ -31,7 +33,7 @@ export default function ResetPasswordScreen() {
       return;
     }
     if (password !== confirm) {
-      setError("The two passwords don't match.");
+      setError(t("The two passwords don't match."));
       return;
     }
 
@@ -41,7 +43,7 @@ export default function ResetPasswordScreen() {
       // Clearing recoveringPassword lets the root navigator route onward.
       router.replace("/");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't update the password.");
+      setError(caught instanceof Error ? caught.message : t("Couldn't update the password."));
     } finally {
       setBusy(false);
     }
@@ -54,13 +56,13 @@ export default function ResetPasswordScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.title, { color: theme.text }]}>Choose a new password</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t("Choose a new password")}</Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            This replaces the password on your account. You&apos;ll stay signed in on this device.
+            {t("This replaces the password on your account. You'll stay signed in on this device.")}
           </Text>
 
           <TextField
-            label="New password"
+            label={t("New password")}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -70,7 +72,7 @@ export default function ResetPasswordScreen() {
             hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
           />
           <TextField
-            label="Confirm new password"
+            label={t("Confirm new password")}
             value={confirm}
             onChangeText={setConfirm}
             secureTextEntry
@@ -81,7 +83,7 @@ export default function ResetPasswordScreen() {
 
           {error ? <Text style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
 
-          <Button title="Save new password" onPress={handleSubmit} loading={busy} />
+          <Button title={t("Save new password")} onPress={handleSubmit} loading={busy} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

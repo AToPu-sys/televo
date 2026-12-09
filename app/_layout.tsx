@@ -43,6 +43,7 @@ import { CallManagerProvider, useCallManager } from "../src/hooks/useCallManager
 import { GroupCallProvider, useGroupCall } from "../src/hooks/useGroupCall";
 import { GroupCallOverlay, OneToOneAddButton } from "../src/components/GroupCallOverlay";
 import { E2eeProvider } from "../src/hooks/useE2ee";
+import { loadLanguage } from "../src/lib/i18n";
 import { supabase } from "../src/lib/supabase";
 import { mayApplyAuthLink } from "../src/lib/authLinkGuard";
 import { usePresenceHeartbeat } from "../src/hooks/usePresence";
@@ -120,6 +121,8 @@ function parseAuthCallbackParams(url: string): URLSearchParams | null {
   if (paramsStart === -1) return null;
   return new URLSearchParams(decoded.slice(paramsStart));
 }
+
+void loadLanguage();
 
 function useAuthDeepLinks() {
   const { show } = useToast();
