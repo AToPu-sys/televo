@@ -318,12 +318,19 @@ export default function SignInScreen() {
               <Text style={[styles.notice, { color: theme.accent }]}>{notice}</Text>
             ) : null}
 
+            <Button
+              title={
+                isSignUp ? t("Create account") : awaitingEmailCode ? t("Verify and sign in") : t("Continue")
+              }
+              onPress={handleSubmit}
+              loading={busy}
+            />
             {/* App Review requires an explicit agreement to terms for apps
                 with user-generated content (Guideline 1.2), and the privacy
                 policy has to be reachable from inside the app. */}
             {isSignUp ? (
               <Text style={[styles.legal, { color: theme.textSecondary }]}>
-                {t("By creating an account you agree to the")}{" "}
+                {t("By creating an account you agree to the")}{"\n"}
                 <Text
                   style={[styles.legalLink, { color: theme.accent }]}
                   onPress={() => Linking.openURL(TERMS_URL)}
@@ -342,14 +349,6 @@ export default function SignInScreen() {
                 {t(", including a zero-tolerance policy for abusive content.")}
               </Text>
             ) : null}
-
-            <Button
-              title={
-                isSignUp ? t("Create account") : awaitingEmailCode ? t("Verify and sign in") : t("Continue")
-              }
-              onPress={handleSubmit}
-              loading={busy}
-            />
             {awaitingEmailCode ? (
               <>
                 <Button
@@ -411,6 +410,6 @@ const styles = StyleSheet.create({
   form: { gap: spacing.lg },
   error: { fontSize: 14 },
   notice: { fontSize: 14 },
-  legal: { fontSize: 12, lineHeight: 17 },
-  legalLink: { textDecorationLine: "underline" },
+  legal: { fontSize: 12, lineHeight: 18, textAlign: "center", paddingHorizontal: spacing.md, marginTop: -spacing.xs },
+  legalLink: { fontWeight: "600" },
 });

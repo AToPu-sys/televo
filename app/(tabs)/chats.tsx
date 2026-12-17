@@ -172,7 +172,8 @@ export function ChatsList() {
             <View style={[styles.separator, { backgroundColor: theme.border }]} />
           )}
           ListEmptyComponent={
-            <View style={styles.center}>
+            // Messages found below must not be pushed off by "No matches".
+            searching || (query.trim().length >= 2 && hits.length > 0) ? null : <View style={styles.center}>
               <Ionicons name="chatbubbles-outline" size={56} color={theme.textSecondary} />
               <Text style={[styles.emptyTitle, { color: theme.text }]}>
                 {query ? t("No matches") : t("No chats yet")}
