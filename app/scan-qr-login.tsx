@@ -9,6 +9,7 @@ import { Button } from "../src/components/Button";
 import { useTheme } from "../src/hooks/useTheme";
 import { supabase } from "../src/lib/supabase";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 /**
  * Scanned from an ALREADY signed-in device (Settings → Devices → Connect
@@ -25,6 +26,7 @@ import { spacing } from "../src/theme";
  *      confirm.
  */
 export default function ScanQrLoginScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
@@ -41,7 +43,7 @@ export default function ScanQrLoginScreen() {
     const requestId = match[1];
     const { error } = await supabase.rpc("mark_qr_login_scanned", { p_request_id: requestId });
     if (error) {
-      Alert.alert("Couldn't read this code", "It may have expired. Ask the other device for a new one.");
+      Alert.alert(t("Couldn't read this code"), t("It may have expired. Ask the other device for a new one."));
       scanLockRef.current = false;
       return;
     }
@@ -56,7 +58,7 @@ export default function ScanQrLoginScreen() {
         p_request_id: scannedRequestId,
       });
       if (confirmError) {
-        Alert.alert("Couldn't confirm", confirmError.message);
+        Alert.alert(t("Couldn't confirm"), confirmError.message);
         return;
       }
 
@@ -68,11 +70,11 @@ export default function ScanQrLoginScreen() {
           : undefined,
       });
       if (exchangeError) {
-        Alert.alert("Couldn't sign in the other device", exchangeError.message);
+        Alert.alert(t("Couldn't sign in the other device"), exchangeError.message);
         return;
       }
 
-      Alert.alert("Signed in", "Your other device is now signed in.", [
+      Alert.alert(t("Signed in"), t("Your other device is now signed in."), [
         { text: "OK", onPress: () => router.back() },
       ]);
     } finally {
@@ -100,10 +102,8 @@ export default function ScanQrLoginScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={[styles.center, { padding: spacing.xl, gap: spacing.md }]}>
           <Ionicons name="camera-outline" size={48} color={theme.textSecondary} />
-          <Text style={[styles.permissionText, { color: theme.text }]}>
-            Televo needs camera access to scan a sign-in QR code.
-          </Text>
-          <Button title="Continue" onPress={() => void requestPermission()} />
+          <Text style={[styles.permissionText, { color: theme.text }]}>{t("Televo needs camera access to scan a sign-in QR code.")}</Text>
+          <Button title={t("Continue")} onPress={() => void requestPermission()} />
         </View>
       </SafeAreaView>
     );
@@ -122,7 +122,7 @@ export default function ScanQrLoginScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Cancel"
+            accessibilityLabel={t("Cancel")}
             hitSlop={12}
             style={styles.overlayBackButton}
           >
@@ -132,20 +132,15 @@ export default function ScanQrLoginScreen() {
 
         {!scannedRequestId ? (
           <View style={styles.overlayFooter}>
-            <Text style={styles.overlayHint}>
-              Point your camera at the QR code shown on your other device.
-            </Text>
+            <Text style={styles.overlayHint}>{t("Point your camera at the QR code shown on your other device.")}</Text>
           </View>
         ) : (
           <View style={[styles.confirmSheet, { backgroundColor: theme.surfaceElevated }]}>
-            <Text style={[styles.confirmTitle, { color: theme.text }]}>Sign in on new device?</Text>
-            <Text style={[styles.confirmBody, { color: theme.textSecondary }]}>
-              This will sign in your Televo account on the other device. If you didn't request this,
-              deny it.
-            </Text>
+            <Text style={[styles.confirmTitle, { color: theme.text }]}>{t("Sign in on new device?")}</Text>
+            <Text style={[styles.confirmBody, { color: theme.textSecondary }]}>{t("This will sign in your Televo account on the other device. If you didn't request this, deny it.")}</Text>
             <View style={styles.confirmActions}>
-              <Button title="Deny" variant="secondary" onPress={() => void handleDeny()} />
-              <Button title="Confirm" onPress={() => void handleConfirm()} loading={confirming} />
+              <Button title={t("Deny")} variant="secondary" onPress={() => void handleDeny()} />
+              <Button title={t("Confirm")} onPress={() => void handleConfirm()} loading={confirming} />
             </View>
           </View>
         )}

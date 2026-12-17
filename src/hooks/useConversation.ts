@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { supabase } from "../lib/supabase";
+import { plural, t } from "../lib/i18n";
 
 export type ConversationHeader = {
   id: string;
@@ -19,6 +20,8 @@ export type ConversationHeader = {
    * instead of letting the user hit that error. Always false for a group
    * (no single "other participant" to check). */
   otherIsDeleted: boolean;
+  /** The person's private notes-to-self chat ("Saved messages"). */
+  isSaved: boolean;
 };
 
 /** Loads the header details for one conversation (title, avatar, member count). */
@@ -44,6 +47,7 @@ export function useConversation(conversationId: string | undefined, userId: stri
         title,
         avatar_url,
         is_encrypted,
+        is_saved,
         self_destruct_seconds,
         conversation_participants ( user_id )
       `
@@ -71,8 +75,9 @@ export function useConversation(conversationId: string | undefined, userId: stri
       setConversation({
         id: data.id,
         kind: "group",
-        title: data.title ?? "Group",
-        subtitle: `${participants.length} ${participants.length === 1 ? "member" : "members"}`,
+        title: data.is_saved ? t("Saved messages") : data.title ?? "Group",
+        isSaved: !!data.is_saved,
+        subtitle: data.is_saved ? null : plural(participants.length, "member", "members", ["участник", "участника", "участников"]),
         avatarUrl: data.avatar_url ?? null,
         otherUserId: null,
         // Was hardcoded false regardless of the server's actual value —
@@ -105,6 +110,7 @@ export function useConversation(conversationId: string | undefined, userId: stri
         isEncrypted: data.is_encrypted,
         selfDestructSeconds: data.self_destruct_seconds,
         otherIsDeleted: false,
+        isSaved: false,
       });
       setLoading(false);
       return;
@@ -136,6 +142,7 @@ export function useConversation(conversationId: string | undefined, userId: stri
       isEncrypted: data.is_encrypted,
       selfDestructSeconds: data.self_destruct_seconds,
       otherIsDeleted: false,
+        isSaved: false,
     });
     setLoading(false);
 

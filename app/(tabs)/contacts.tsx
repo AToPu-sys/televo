@@ -18,13 +18,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Avatar } from "../../src/components/Avatar";
 import { useAuth } from "../../src/hooks/useAuth";
+import { countryOfPhone, phoneCandidates } from "../../src/lib/phone";
 import { supabase } from "../../src/lib/supabase";
 import { findOrCreateDirectChat, useContacts, type Contact } from "../../src/hooks/useContacts";
 import { usePhoneContacts, type PhoneContact } from "../../src/hooks/usePhoneContacts";
 import { useTheme } from "../../src/hooks/useTheme";
 import { radius, spacing } from "../../src/theme";
+import { t, useLanguage } from "../../src/lib/i18n";
 
 export default function ContactsScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
@@ -53,8 +56,8 @@ export default function ContactsScreen() {
 
   useEffect(() => {
     const term = query.trim();
-    // Nothing to look up, or already present in the local list.
-    if (term.length < 3 || filtered.length > 0) {
+    // Too short to be a username or a number.
+    if (term.length < 3) {
       setRemoteResults([]);
       return;
     }
@@ -64,8 +67,17 @@ export default function ContactsScreen() {
     // Debounced: this fires per keystroke otherwise, and each one is a round
     // trip on a mobile connection.
     const timer = setTimeout(() => {
-      void supabase
-        .rpc("find_user", { term })
+      const looksLikePhone = /^[+\d\s()-]{7,}$/.test(term);
+      void (async () => {
+        const forms = looksLikePhone
+          ? phoneCandidates(term, countryOfPhone((await supabase.rpc("get_my_phone")).data))
+          : [term];
+        for (const form of forms) {
+          const found = await supabase.rpc("find_user", { term: form });
+          if (found.error || found.data?.length) return found;
+        }
+        return { data: [], error: null };
+      })()
         .then(({ data, error }) => {
           if (cancelled) return;
           setSearching(false);
@@ -89,10 +101,10 @@ export default function ContactsScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, filtered.length]);
+  }, [query]);
 
-  // Local matches first; server results only fill in when there are none.
-  const results = filtered.length > 0 ? filtered : remoteResults;
+  // Local matches first, then whoever the server found by exact name or number.
+  const results = [...filtered, ...remoteResults];
 
   // The phone book: people on Televo get a chat button, everyone else an
   // Invite button. Read only after the person allows contacts access.
@@ -102,7 +114,11 @@ export default function ContactsScreen() {
     | { kind: "invite"; key: string; person: PhoneContact };
   const sections = useMemo(() => {
     const term = query.trim().toLowerCase();
-    const matches = (text: string) => !term || text.toLowerCase().includes(term);
+    const digits = term.replace(/\D/g, "").replace(/^8(?=\d{10})/, "");
+    const matches = (text: string) =>
+      !term ||
+      text.toLowerCase().includes(term) ||
+      (/^[+\d\s()-]+$/.test(term) && digits.length >= 3 && text.replace(/\D/g, "").includes(digits));
     const seen = new Set<string>();
     const televo: Row[] = [];
     for (const c of results) {
@@ -111,28 +127,28 @@ export default function ContactsScreen() {
       televo.push({ kind: "televo", key: c.id, contact: c, title: c.displayName, subtitle: `@${c.username}` });
     }
     for (const person of phone.contacts) {
-      const t = person.televo;
-      if (!t || seen.has(t.id) || !(matches(person.name) || matches(t.username) || matches(t.displayName))) continue;
-      seen.add(t.id);
+      const tv = person.televo;
+      if (!tv || seen.has(tv.id) || !(matches(person.name) || matches(tv.username) || matches(tv.displayName))) continue;
+      seen.add(tv.id);
       televo.push({
         kind: "televo",
-        key: t.id,
-        contact: { id: t.id, displayName: t.displayName, username: t.username, avatarUrl: t.avatarUrl, bio: null },
+        key: tv.id,
+        contact: { id: tv.id, displayName: tv.displayName, username: tv.username, avatarUrl: tv.avatarUrl, bio: null },
         title: person.name,
-        subtitle: `@${t.username}`,
+        subtitle: `@${tv.username}`,
       });
     }
     const invite: Row[] = phone.contacts
       .filter((p) => !p.televo && (matches(p.name) || matches(p.phone)))
       .map((p) => ({ kind: "invite", key: `invite-${p.key}`, person: p }));
     return [
-      { key: "televo", title: "On Televo", data: televo },
-      ...(invite.length ? [{ key: "invite", title: "Invite to Televo", data: invite }] : []),
+      { key: "televo", title: t("On Televo"), data: televo },
+      ...(invite.length ? [{ key: "invite", title: t("Invite to Televo"), data: invite }] : []),
     ];
   }, [results, phone.contacts, query]);
 
   function invite(person: PhoneContact) {
-    const message = "Join me on Televo, a free private messenger: https://gettelevo.space/get";
+    const message = `${t("Join me on Televo, a free messenger without ads:")} https://gettelevo.space/get`;
     const url = `sms:${person.phone}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(message)}`;
     Linking.openURL(url).catch(() => void Share.share({ message }));
   }
@@ -145,8 +161,8 @@ export default function ContactsScreen() {
       router.push(`/chat/${conversationId}`);
     } catch (caught) {
       Alert.alert(
-        "Couldn't open chat",
-        caught instanceof Error ? caught.message : "Please try again."
+        t("Couldn't open chat"),
+        caught instanceof Error ? caught.message : t("Please try again.")
       );
     } finally {
       setStartingWith(null);
@@ -156,7 +172,7 @@ export default function ContactsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Contacts</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Contacts")}</Text>
       </View>
 
       <View style={styles.searchWrapper}>
@@ -165,10 +181,10 @@ export default function ContactsScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search @username or phone number"
+            placeholder={t("Search @username or phone number")}
             placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
-            accessibilityLabel="Search contacts"
+            accessibilityLabel={t("Search contacts")}
             autoCapitalize="none"
           />
         </View>
@@ -176,11 +192,11 @@ export default function ContactsScreen() {
           <View style={[styles.permissionCard, { backgroundColor: theme.surfaceElevated }]}>
             <Ionicons name="people" size={22} color={theme.accent} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.permissionTitle, { color: theme.text }]}>See who's on Televo</Text>
+              <Text style={[styles.permissionTitle, { color: theme.text }]}>{t("See who's on Televo")}</Text>
               <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
                 {phone.permission === "denied"
-                  ? "Contacts access is off. Turn it on in Settings to find friends and invite the rest."
-                  : "Allow contacts access to find friends already here and invite the rest. Only scrambled numbers are checked."}
+                  ? t("Contacts access is off. Turn it on in Settings to find friends and invite the rest.")
+                  : t("Allow contacts access to find friends already here and invite the rest. Only scrambled numbers are checked.")}
               </Text>
             </View>
             <Pressable
@@ -188,7 +204,7 @@ export default function ContactsScreen() {
               accessibilityRole="button"
               style={[styles.permissionButton, { backgroundColor: theme.accent }]}
             >
-              <Text style={styles.permissionButtonText}>{phone.permission === "denied" ? "Settings" : "Continue"}</Text>
+              <Text style={styles.permissionButtonText}>{phone.permission === "denied" ? t("Settings") : t("Continue")}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -200,7 +216,7 @@ export default function ContactsScreen() {
         </View>
       ) : error ? (
         <View style={styles.center}>
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>Couldn&apos;t load contacts</Text>
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>{t("Couldn't load contacts")}</Text>
           <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>{error}</Text>
         </View>
       ) : (
@@ -220,14 +236,14 @@ export default function ContactsScreen() {
             <View style={styles.center}>
               <Ionicons name="people-outline" size={56} color={theme.textSecondary} />
               <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                {query ? "No matches" : "No contacts yet"}
+                {query ? t("No matches") : t("No contacts yet")}
               </Text>
               <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
                 {searching
-                  ? "Searching…"
+                  ? t("Searching…")
                   : query
-                    ? "No one found. A username or phone number has to match exactly."
-                    : "People you've messaged show up here, along with friends from your phone's contacts."}
+                    ? t("No one found. A username or phone number has to match exactly.")
+                    : t("People you've messaged show up here, along with friends from your phone's contacts.")}
               </Text>
             </View>
           }
@@ -236,7 +252,7 @@ export default function ContactsScreen() {
             item.kind === "televo" ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Message ${item.title}`}
+                accessibilityLabel={t("Message {title}", { title: item.title })}
                 onPress={() => handleStartChat(item.contact)}
                 style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surfaceElevated : "transparent" }]}
               >
@@ -261,10 +277,10 @@ export default function ContactsScreen() {
                 <Pressable
                   onPress={() => invite(item.person)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Invite ${item.person.name} to Televo`}
+                  accessibilityLabel={t("Invite {name} to Televo", { name: item.person.name })}
                   style={[styles.inviteButton, { backgroundColor: theme.online }]}
                 >
-                  <Text style={styles.inviteText}>Invite</Text>
+                  <Text style={styles.inviteText}>{t("Invite")}</Text>
                 </Pressable>
               </View>
             )

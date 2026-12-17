@@ -1,12 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -16,6 +19,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../src/components/Avatar";
 import { Button } from "../src/components/Button";
 import { useAuth } from "../src/hooks/useAuth";
+import { useCallManager } from "../src/hooks/useCallManager";
+import { findOrCreateDirectChat } from "../src/hooks/useContacts";
 import { TelevoIdRow } from "../src/components/TelevoIdRow";
 import { blockUser, isUserBlocked, unblockUser } from "../src/hooks/useBlockedUsers";
 import { useE2ee } from "../src/hooks/useE2ee";
@@ -26,6 +31,7 @@ import { REPORT_REASONS, reportErrorMessage } from "../src/lib/reports";
 import { supabase } from "../src/lib/supabase";
 import { spacing } from "../src/theme";
 import type { Database } from "../src/types/database";
+import { dateLocale, t, useLanguage } from "../src/lib/i18n";
 
 type Profile = {
   display_name: string;
@@ -64,6 +70,7 @@ type CallRow = {
  * name, @username, bio, and block/report actions.
  */
 export default function UserProfileScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -78,6 +85,9 @@ export default function UserProfileScreen() {
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const { label: presenceLabel } = useLastSeen(user?.id, userId);
+  const { placeCall, state: callState } = useCallManager();
+  const [copied, setCopied] = useState(false);
+  const [sharedGroups, setSharedGroups] = useState<{ id: string; title: string }[]>([]);
 
   const [media, setMedia] = useState<MediaMessage[]>([]);
   const [documents, setDocuments] = useState<DocumentMessage[]>([]);
@@ -104,6 +114,27 @@ export default function UserProfileScreen() {
         .catch(() => {});
     }
 
+    return () => {
+      active = false;
+    };
+  }, [userId, user?.id]);
+
+  // Groups the two of you are both in (RLS shows only my own groups).
+  useEffect(() => {
+    if (!userId || !user?.id || userId === user.id) return;
+    let active = true;
+    void (async () => {
+      const { data: theirs } = await supabase
+        .from("conversation_participants")
+        .select("conversation_id, conversations!inner(kind, title)")
+        .eq("user_id", userId);
+      if (!active || !theirs) return;
+      setSharedGroups(
+        theirs
+          .filter((row) => row.conversations.kind === "group")
+          .map((row) => ({ id: row.conversation_id, title: row.conversations.title ?? t("Group") }))
+      );
+    })();
     return () => {
       active = false;
     };
@@ -176,6 +207,29 @@ export default function UserProfileScreen() {
     };
   }, [conversationId]);
 
+  async function openChat(call?: "audio" | "video") {
+    if (!user?.id || !userId || busy) return;
+    setBusy(true);
+    try {
+      const chatId = await findOrCreateDirectChat(user.id, userId);
+      if (call) {
+        if (callState.phase === "idle") await placeCall(chatId, call);
+      } else {
+        router.dismissTo(`/chat/${chatId}`);
+      }
+    } catch (caught) {
+      Alert.alert(t("Couldn't open chat"), caught instanceof Error ? caught.message : t("Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyUsername(username: string) {
+    await Clipboard.setStringAsync(`@${username}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
   async function handleToggleBlock() {
     if (!user?.id || !userId || busy) return;
     setBusy(true);
@@ -188,7 +242,7 @@ export default function UserProfileScreen() {
         setBlocked(true);
       }
     } catch (caught) {
-      Alert.alert("Something went wrong", caught instanceof Error ? caught.message : "Please try again.");
+      Alert.alert(t("Something went wrong"), caught instanceof Error ? caught.message : t("Please try again."));
     } finally {
       setBusy(false);
     }
@@ -199,8 +253,8 @@ export default function UserProfileScreen() {
   function handleReport() {
     if (!user?.id || !userId || userId === user.id) return;
     Alert.alert(
-      "Report this person",
-      "Choose what's wrong. Sending a report shares your recent messages with this person (regular chats only, never Secret Chats) with our moderation, which uses an AI model run by Groq to check them.",
+      t("Report this person"),
+      t("Choose what's wrong. Sending a report shares your recent messages with this person (regular chats only, never Secret Chats) with our moderation, which uses an AI model run by Groq to check them."),
       [
         ...REPORT_REASONS.map((reason) => ({
           text: reason.label,
@@ -216,25 +270,25 @@ export default function UserProfileScreen() {
               })
               .then(({ error }) => {
                 if (error) {
-                  Alert.alert("Couldn't send report", reportErrorMessage(error.message));
+                  Alert.alert(t("Couldn't send report"), reportErrorMessage(error.message));
                   return;
                 }
                 Alert.alert(
-                  "Report sent",
+                  t("Report sent"),
                   blocked
-                    ? "Thanks. We'll review it."
-                    : "Thanks. We'll review it. Do you also want to block this person?",
+                    ? t("Thanks. We'll review it.")
+                    : t("Thanks. We'll review it. Do you also want to block this person?"),
                   blocked
                     ? [{ text: "OK" }]
                     : [
-                        { text: "Not now", style: "cancel" },
-                        { text: "Block", style: "destructive", onPress: () => void handleToggleBlock() },
+                        { text: t("Not now"), style: "cancel" },
+                        { text: t("Block"), style: "destructive", onPress: () => void handleToggleBlock() },
                       ]
                 );
               });
           },
         })),
-        { text: "Cancel", style: "cancel" as const },
+        { text: t("Cancel"), style: "cancel" as const },
       ]
     );
   }
@@ -249,7 +303,7 @@ export default function UserProfileScreen() {
           onPress={() => router.back()}
           suppressHighlighting
         />
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Profile</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Profile")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -257,14 +311,18 @@ export default function UserProfileScreen() {
         <ActivityIndicator color={theme.accent} style={styles.loader} />
       ) : !profile ? (
         <View style={styles.loader}>
-          <Text style={{ color: theme.textSecondary }}>Couldn't load this profile.</Text>
+          <Text style={{ color: theme.textSecondary }}>{t("Couldn't load this profile.")}</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.avatarBlock}>
             <Avatar name={profile.display_name} uri={profile.avatar_url} size={104} />
             <Text style={[styles.name, { color: theme.text }]}>{profile.display_name}</Text>
-            <Text style={[styles.username, { color: theme.accent }]}>@{profile.username}</Text>
+            <Pressable onPress={() => void copyUsername(profile.username)} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.username, { color: theme.accent }]}>
+                {copied ? t("Copied") : `@${profile.username}`}
+              </Text>
+            </Pressable>
             {presenceLabel ? (
               <Text
                 style={[
@@ -277,23 +335,53 @@ export default function UserProfileScreen() {
             ) : null}
           </View>
 
-          {profile.bio ? (
-            <View style={[styles.section, { borderTopColor: theme.border }]}>
-              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>Bio</Text>
-              <Text style={[styles.sectionValue, { color: theme.text }]}>{profile.bio}</Text>
+          {userId && userId !== user?.id ? (
+            <View style={styles.quickRow}>
+              {(
+                [
+                  { key: "message", label: t("Message"), icon: "chatbubble-outline", run: () => void openChat(), show: true },
+                  { key: "call", label: t("Call"), icon: "call-outline", run: () => void openChat("audio"), show: !blocked },
+                  { key: "video", label: t("Video"), icon: "videocam-outline", run: () => void openChat("video"), show: !blocked && Platform.OS !== "web" },
+                  {
+                    key: "share",
+                    label: t("Share"),
+                    icon: "share-outline",
+                    run: () => void Share.share({ message: `https://gettelevo.space/u/${profile.username}` }),
+                    show: true,
+                  },
+                ] as const
+              )
+                .filter((action) => action.show)
+                .map((action) => (
+                  <Pressable
+                    key={action.key}
+                    onPress={action.run}
+                    accessibilityRole="button"
+                    accessibilityLabel={action.label}
+                    style={[styles.quick, { backgroundColor: theme.surfaceElevated }]}
+                  >
+                    <Ionicons name={action.icon} size={22} color={theme.accent} />
+                    <Text style={[styles.quickLabel, { color: theme.accent }]}>{action.label}</Text>
+                  </Pressable>
+                ))}
             </View>
           ) : null}
 
-          {userId ? <TelevoIdRow userId={userId} /> : null}
+          {profile.bio ? (
+            <View style={[styles.section, { borderTopColor: theme.border }]}>
+              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>{t("Bio")}</Text>
+              <Text style={[styles.sectionValue, { color: theme.text }]}>{profile.bio}</Text>
+            </View>
+          ) : null}
 
           {conversationId && (media.length > 0 || documents.length > 0 || calls.length > 0) ? (
             <View style={[styles.section, { borderTopColor: theme.border }]}>
               <View style={styles.tabRow}>
                 {(
                   [
-                    { key: "media", label: "Media", count: media.length },
-                    { key: "files", label: "Files", count: documents.length },
-                    { key: "calls", label: "Calls", count: calls.length },
+                    { key: "media", label: t("Media"), count: media.length },
+                    { key: "files", label: t("Files"), count: documents.length },
+                    { key: "calls", label: t("Calls"), count: calls.length },
                   ] as const
                 )
                   .filter((tab) => tab.count > 0)
@@ -342,7 +430,7 @@ export default function UserProfileScreen() {
                           style={[styles.listRowTitle, { color: theme.text }]}
                           numberOfLines={1}
                         >
-                          {doc.document_name ?? "Document"}
+                          {doc.document_name ?? t("Document")}
                         </Text>
                         <Text style={[styles.listRowSubtitle, { color: theme.textSecondary }]}>
                           {formatFileSize(doc.document_size_bytes)}
@@ -367,8 +455,13 @@ export default function UserProfileScreen() {
                         />
                         <View style={styles.listRowText}>
                           <Text style={[styles.listRowTitle, { color: theme.text }]}>
-                            {isOutgoing ? "Outgoing" : "Incoming"}{" "}
-                            {call.kind === "video" ? "video call" : "call"}
+                            {call.kind === "video"
+                              ? isOutgoing
+                                ? t("Outgoing video call")
+                                : t("Incoming video call")
+                              : isOutgoing
+                                ? t("Outgoing call")
+                                : t("Incoming call")}
                           </Text>
                           <Text
                             style={[
@@ -387,16 +480,39 @@ export default function UserProfileScreen() {
             </View>
           ) : null}
 
+          {sharedGroups.length > 0 ? (
+            <View style={[styles.section, { borderTopColor: theme.border }]}>
+              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>{t("Groups in common")}</Text>
+              <View style={styles.list}>
+                {sharedGroups.map((group) => (
+                  <Pressable
+                    key={group.id}
+                    onPress={() => router.dismissTo(`/chat/${group.id}`)}
+                    accessibilityRole="button"
+                    style={styles.listRow}
+                  >
+                    <Ionicons name="people-outline" size={22} color={theme.accent} />
+                    <Text style={[styles.listRowTitle, styles.listRowText, { color: theme.text }]} numberOfLines={1}>
+                      {group.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {userId ? <TelevoIdRow userId={userId} /> : null}
+
           <View style={styles.actions}>
             <Button
-              title={blocked ? "Unblock" : "Block"}
+              title={blocked ? t("Unblock") : t("Block")}
               onPress={handleToggleBlock}
               loading={busy}
               variant="secondary"
               textColor={!blocked ? theme.danger : undefined}
             />
             {userId && userId !== user?.id ? (
-              <Button title="Report" onPress={handleReport} variant="ghost" textColor={theme.danger} />
+              <Button title={t("Report")} onPress={handleReport} variant="ghost" textColor={theme.danger} />
             ) : null}
           </View>
         </ScrollView>
@@ -471,11 +587,11 @@ function formatFileSize(bytes: number | null): string {
 }
 
 function formatCallSubtitle(call: CallRow, isOutgoing: boolean): string {
-  const date = new Date(call.started_at).toLocaleDateString(undefined, {
+  const date = new Date(call.started_at).toLocaleDateString(dateLocale(), {
     month: "short",
     day: "numeric",
   });
-  const time = new Date(call.started_at).toLocaleTimeString(undefined, {
+  const time = new Date(call.started_at).toLocaleTimeString(dateLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -523,6 +639,9 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 12, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.5 },
   sectionValue: { fontSize: 15, lineHeight: 21 },
   actions: { marginTop: spacing.md, gap: spacing.sm },
+  quickRow: { flexDirection: "row", gap: spacing.sm },
+  quick: { flex: 1, alignItems: "center", gap: 4, paddingVertical: spacing.md, borderRadius: 12 },
+  quickLabel: { fontSize: 12, fontWeight: "600" },
   tabRow: { flexDirection: "row", gap: spacing.lg },
   tab: { paddingBottom: spacing.xs, borderBottomWidth: 2, borderBottomColor: "transparent" },
   tabLabel: { fontSize: 13, fontWeight: "600" },

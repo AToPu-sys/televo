@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { normalizePhone } from "../lib/phone";
+import { normalizePhone, storedPhone } from "../lib/phone";
 import { wipeDeviceSecretsOnSignOut } from "../lib/deviceWipe";
 import { resetProtocolEngine } from "../lib/protocolChat";
 import { wipeLocalMessages } from "../lib/localMessages";
@@ -242,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data: {
             username: profile.username.trim(),
             display_name: profile.displayName.trim(),
-            phone: profile.phone ? normalizePhone(profile.phone) : null,
+            phone: profile.phone ? (storedPhone(profile.phone) ?? normalizePhone(profile.phone)) : null,
           },
           // Explicit, not left to fall back to the project's site_url:
           // useAuthDeepLinks (app/_layout.tsx) only recognizes a Universal

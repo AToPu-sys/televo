@@ -16,6 +16,7 @@ import {
 } from "../src/lib/passcode";
 import { radius, spacing } from "../src/theme";
 import { FaceIdIcon } from "../src/components/FaceIdIcon";
+import { t, useLanguage } from "../src/lib/i18n";
 
 const IONICON_FALLBACK: Record<BiometricKind, keyof typeof Ionicons.glyphMap> = {
   face: "finger-print", // unreachable — face renders FaceIdIcon below instead
@@ -32,6 +33,7 @@ const BIOMETRIC_LABEL: Record<BiometricKind, string> = {
 };
 
 export default function PrivacySecurityScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { refreshLockState } = useAppLock();
@@ -55,10 +57,10 @@ export default function PrivacySecurityScreen() {
       return;
     }
 
-    Alert.alert("Turn off Passcode Lock?", "The app will open without a PIN.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Turn off Passcode Lock?"), t("The app will open without a PIN."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Turn off",
+        text: t("Turn off"),
         style: "destructive",
         onPress: async () => {
           await clearPasscode();
@@ -81,28 +83,28 @@ export default function PrivacySecurityScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t("Back")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Privacy & Security</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Privacy & Security")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>SECURITY</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("SECURITY")}</Text>
         <View style={[styles.section, { backgroundColor: theme.surfaceElevated }]}>
           <View style={styles.row}>
             <View style={styles.rowLabel}>
               <Ionicons name="keypad-outline" size={20} color={theme.accent} />
-              <Text style={[styles.rowText, { color: theme.text }]}>Passcode Lock</Text>
+              <Text style={[styles.rowText, { color: theme.text }]}>{t("Passcode Lock")}</Text>
             </View>
             <Switch
               value={passcodeEnabled}
               onValueChange={handleTogglePasscode}
               trackColor={{ true: theme.accent, false: theme.border }}
-              accessibilityLabel="Passcode Lock"
+              accessibilityLabel={t("Passcode Lock")}
             />
           </View>
 
@@ -124,7 +126,7 @@ export default function PrivacySecurityScreen() {
                   value={biometricsEnabled}
                   onValueChange={handleToggleBiometrics}
                   trackColor={{ true: theme.accent, false: theme.border }}
-                  accessibilityLabel="Unlock with biometrics"
+                  accessibilityLabel={t("Unlock with biometrics")}
                 />
               </View>
             </>
@@ -134,12 +136,12 @@ export default function PrivacySecurityScreen() {
         <Pressable
           onPress={() => router.push("/change-email" as never)}
           accessibilityRole="button"
-          accessibilityLabel="Change Email"
+          accessibilityLabel={t("Change Email")}
           style={[styles.section, styles.row, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.rowLabel}>
             <Ionicons name="mail-outline" size={20} color={theme.accent} />
-            <Text style={[styles.rowText, { color: theme.text }]}>Change Email</Text>
+            <Text style={[styles.rowText, { color: theme.text }]}>{t("Change Email")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -147,12 +149,12 @@ export default function PrivacySecurityScreen() {
         <Pressable
           onPress={() => router.push("/two-factor")}
           accessibilityRole="button"
-          accessibilityLabel="Two-Step Verification"
+          accessibilityLabel={t("Two-Step Verification")}
           style={[styles.section, styles.row, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.rowLabel}>
             <Ionicons name="shield-checkmark-outline" size={20} color={theme.accent} />
-            <Text style={[styles.rowText, { color: theme.text }]}>Two-Step Verification</Text>
+            <Text style={[styles.rowText, { color: theme.text }]}>{t("Two-Step Verification")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -160,26 +162,26 @@ export default function PrivacySecurityScreen() {
         <Pressable
           onPress={() => router.push("/devices" as never)}
           accessibilityRole="button"
-          accessibilityLabel="Devices"
+          accessibilityLabel={t("Devices")}
           style={[styles.section, styles.row, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.rowLabel}>
             <Ionicons name="phone-portrait-outline" size={20} color={theme.accent} />
-            <Text style={[styles.rowText, { color: theme.text }]}>Devices</Text>
+            <Text style={[styles.rowText, { color: theme.text }]}>{t("Devices")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PRIVACY</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("PRIVACY")}</Text>
         <Pressable
           onPress={() => router.push("/privacy-last-seen")}
           accessibilityRole="button"
-          accessibilityLabel="Last Seen & Online"
+          accessibilityLabel={t("Last Seen & Online")}
           style={[styles.section, styles.row, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.rowLabel}>
             <Ionicons name="eye-outline" size={20} color={theme.accent} />
-            <Text style={[styles.rowText, { color: theme.text }]}>Last Seen & Online</Text>
+            <Text style={[styles.rowText, { color: theme.text }]}>{t("Last Seen & Online")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -187,12 +189,12 @@ export default function PrivacySecurityScreen() {
         <Pressable
           onPress={() => router.push("/blocked-users")}
           accessibilityRole="button"
-          accessibilityLabel="Blocked Users"
+          accessibilityLabel={t("Blocked Users")}
           style={[styles.section, styles.row, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.rowLabel}>
             <Ionicons name="ban-outline" size={20} color={theme.accent} />
-            <Text style={[styles.rowText, { color: theme.text }]}>Blocked Users</Text>
+            <Text style={[styles.rowText, { color: theme.text }]}>{t("Blocked Users")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>

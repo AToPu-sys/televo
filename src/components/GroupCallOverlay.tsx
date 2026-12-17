@@ -14,6 +14,7 @@ import { GROUP_CALL_MAX, useGroupCall } from "../hooks/useGroupCall";
 import { useAuth } from "../hooks/useAuth";
 import { supabase } from "../lib/supabase";
 import { getWebRtc } from "../lib/webrtcModule";
+import { t, useLanguage } from "../lib/i18n";
 
 type Profile = { id: string; display_name: string; avatar_url: string | null };
 
@@ -93,6 +94,7 @@ function useAddCandidates(originConversationId: string | null, exclude: Set<stri
 }
 
 export function GroupCallOverlay() {
+  useLanguage();
   const g = useGroupCall();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -120,12 +122,12 @@ export function GroupCallOverlay() {
           <View style={styles.incoming}>
             <Avatar name={name(inviter)} uri={avatar(inviter)} size={96} />
             <Text style={styles.title}>{name(inviter)}</Text>
-            <Text style={styles.subtitle}>invites you to a group {call.kind === "video" ? "video " : ""}call</Text>
-            {others.length ? <Text style={styles.subtitle}>with {others.join(", ")}</Text> : null}
+            <Text style={styles.subtitle}>{call.kind === "video" ? t("invites you to a group video call") : t("invites you to a group call")}</Text>
+            {others.length ? <Text style={styles.subtitle}>{t("with {others}", { others: others.join(", ") })}</Text> : null}
           </View>
           <View style={styles.incomingButtons}>
-            <Round icon="close" color="#E5484D" label="Decline" onPress={() => void g.decline()} />
-            <Round icon="call" color="#30A46C" label="Join" onPress={() => void g.accept()} />
+            <Round icon="close" color="#E5484D" label={t("Decline")} onPress={() => void g.decline()} />
+            <Round icon="call" color="#30A46C" label={t("Join")} onPress={() => void g.accept()} />
           </View>
         </View>
       </CallLayer>
@@ -146,10 +148,10 @@ export function GroupCallOverlay() {
 
   const hangUp = () => {
     if (!g.isCreator) return void g.leave();
-    Alert.alert("Leave the call?", undefined, [
-      { text: "Leave", onPress: () => void g.leave() },
-      { text: "End for everyone", style: "destructive", onPress: () => void g.endForEveryone() },
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Leave the call?"), undefined, [
+      { text: t("Leave"), onPress: () => void g.leave() },
+      { text: t("End for everyone"), style: "destructive", onPress: () => void g.endForEveryone() },
+      { text: t("Cancel"), style: "cancel" },
     ]);
   };
 
@@ -157,32 +159,33 @@ export function GroupCallOverlay() {
     <CallLayer>
       <View style={[StyleSheet.absoluteFill, styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Group call</Text>
+          <Text style={styles.headerTitle}>{t("Group call")}</Text>
           <Text style={styles.headerSub}>
-            {g.phase === "connecting" ? "Connecting…" : `${tiles.length} in the call`}
-            {ringing.length ? ` · ringing ${ringing.join(", ")}` : ""}
+            {g.phase === "connecting" ? t("Connecting…") : t("{length} in the call", { length: tiles.length })}
+            {ringing.length ? t(" · ringing {v}", { v: ringing.join(", ") }) : ""}
           </Text>
         </View>
         <View style={styles.grid}>
-          {tiles.map((t) => (
+          {tiles.map((tile) => (
             <Tile
-              key={t.id}
-              name={name(t.id)}
-              label={t.self ? "You" : name(t.id)}
-              avatar={avatar(t.id)}
-              streamUrl={t.url}
-              mirror={t.mirror}
-              muted={t.muted}
+              key={tile.id}
+              name={name(tile.id)}
+              label={tile.self ? t("You") : name(tile.id)}
+              avatar={avatar(tile.id)}
+              streamUrl={tile.url}
+              mirror={tile.mirror}
+              muted={tile.muted}
               width={tileW}
               height={tileH}
             />
           ))}
         </View>
         <View style={styles.controls}>
-          <Round icon={g.muted ? "mic-off" : "mic"} color="#3A3A3C" label={g.muted ? "Unmute" : "Mute"} onPress={g.toggleMute} />
-          <Round icon={g.cameraOn ? "videocam" : "videocam-off"} color="#3A3A3C" label="Camera" onPress={g.toggleCamera} />
-          <Round icon="person-add" color={full ? "#2A2A2C" : "#3A3A3C"} label={full ? "Full" : "Add"} onPress={() => (full ? Alert.alert("Group call", `A call can have at most ${GROUP_CALL_MAX} people.`) : setAdding(true))} />
-          <Round icon="call" color="#E5484D" label="Leave" rotate onPress={hangUp} />
+          <Round icon={g.muted ? "mic-off" : "mic"} color="#3A3A3C" label={g.muted ? t("Unmute") : t("Mute")} onPress={g.toggleMute} />
+          <Round icon={g.speakerOn ? "volume-high" : "volume-low"} color={g.speakerOn ? "#5E5CE6" : "#3A3A3C"} label={t("Speaker")} onPress={g.toggleSpeaker} />
+          <Round icon={g.cameraOn ? "videocam" : "videocam-off"} color="#3A3A3C" label={t("Camera")} onPress={g.toggleCamera} />
+          <Round icon="person-add" color={full ? "#2A2A2C" : "#3A3A3C"} label={full ? t("Full") : t("Add")} onPress={() => (full ? Alert.alert(t("Group call"), t("A call can have at most {GROUP_CALL_MAX} people.", { GROUP_CALL_MAX })) : setAdding(true))} />
+          <Round icon="call" color="#E5484D" label={t("Leave")} rotate onPress={hangUp} />
         </View>
 
         {adding ? (
@@ -194,7 +197,7 @@ export function GroupCallOverlay() {
               try {
                 await g.add(id);
               } catch (error) {
-                Alert.alert("Couldn't add", error instanceof Error ? error.message : "Please try again.");
+                Alert.alert(t("Couldn't add"), error instanceof Error ? error.message : t("Please try again."));
               }
             }}
           />
@@ -205,20 +208,21 @@ export function GroupCallOverlay() {
 }
 
 export function AddPeopleSheet({ candidates, onPick, onClose }: { candidates: Profile[]; onPick: (id: string) => void; onClose: () => void }) {
+  useLanguage();
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, styles.sheet, { paddingTop: insets.top + 12, paddingBottom: insets.bottom }]}>
       <View style={{ flex: 1 }}>
         <View style={styles.sheetHeader}>
-          <Text style={styles.headerTitle}>Add to call</Text>
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+          <Text style={styles.headerTitle}>{t("Add to call")}</Text>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("Close")}>
             <Ionicons name="close" size={26} color="#fff" />
           </Pressable>
         </View>
         <FlatList
           data={candidates}
           keyExtractor={(p) => p.id}
-          ListEmptyComponent={<Text style={styles.empty}>No one else to add.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t("No one else to add.")}</Text>}
           renderItem={({ item }) => (
             <Pressable style={styles.row} onPress={() => onPick(item.id)} accessibilityRole="button">
               <Avatar name={item.display_name} uri={item.avatar_url} size={40} />
@@ -233,6 +237,7 @@ export function AddPeopleSheet({ candidates, onPick, onClose }: { candidates: Pr
 
 /** "Add to call" during an ordinary 1:1 call: adding someone turns it into a group call. */
 export function OneToOneAddButton({ callId, conversationId }: { callId: string; conversationId: string }) {
+  useLanguage();
   const g = useGroupCall();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -251,7 +256,7 @@ export function OneToOneAddButton({ callId, conversationId }: { callId: string; 
     <CallLayer>
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <View style={[styles.addCorner, { top: insets.top + 8 }]} pointerEvents="box-none">
-          <Pressable onPress={() => setOpen(true)} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Add to call" hitSlop={8}>
+          <Pressable onPress={() => setOpen(true)} style={styles.addButton} accessibilityRole="button" accessibilityLabel={t("Add to call")} hitSlop={8}>
             <Ionicons name="person-add" size={20} color="#fff" />
           </Pressable>
         </View>
@@ -264,7 +269,7 @@ export function OneToOneAddButton({ callId, conversationId }: { callId: string; 
               try {
                 await g.addToOneToOne(callId, id);
               } catch (error) {
-                Alert.alert("Couldn't add", error instanceof Error ? error.message : "Please try again.");
+                Alert.alert(t("Couldn't add"), error instanceof Error ? error.message : t("Please try again."));
               }
             }}
           />

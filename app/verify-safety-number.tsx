@@ -11,6 +11,7 @@ import { useTheme } from "../src/hooks/useTheme";
 import { computeSafetyNumber, setPeerKeyVerified } from "../src/lib/e2e";
 import { supabase } from "../src/lib/supabase";
 import { radius, spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 /**
  * Safety-number verification, the defence against a man-in-the-middle.
@@ -22,6 +23,7 @@ import { radius, spacing } from "../src/theme";
  * channel) is what actually rules that out.
  */
 export default function VerifySafetyNumberScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -51,7 +53,7 @@ export default function VerifySafetyNumberScreen() {
       if (!active) return;
 
       if (!data?.e2e_public_key) {
-        setError("This person hasn't set up encryption on their device yet.");
+        setError(t("This person hasn't set up encryption on their device yet."));
         return;
       }
 
@@ -86,8 +88,8 @@ export default function VerifySafetyNumberScreen() {
     ]);
     if (!member || (wrap && wrap.sender_public_key !== publicKey && wrap.sender_public_key !== peerPublicKey)) {
       Alert.alert(
-        "The keys don't match",
-        `This chat is encrypted with a key that is neither yours nor ${peerName ?? "this person"}'s. Someone may be intercepting it. Don't share anything sensitive here and check with them another way.`
+        t("The keys don't match"),
+        t("This chat is encrypted with a key that is neither yours nor {v}'s. Someone may be intercepting it. Don't share anything sensitive here and check with them another way.", { v: peerName ?? "this person" })
       );
       return;
     }
@@ -104,10 +106,10 @@ export default function VerifySafetyNumberScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Verify encryption</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Verify encryption")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -120,10 +122,7 @@ export default function VerifySafetyNumberScreen() {
           <ActivityIndicator color={theme.accent} style={styles.loader} />
         ) : (
           <>
-            <Text style={[styles.body, { color: theme.textSecondary }]}>
-              Compare these numbers with {peerName ?? "the other person"} — in person, or over a
-              call. If they match on both phones, nobody is intercepting your messages.
-            </Text>
+            <Text style={[styles.body, { color: theme.textSecondary }]}>{t("Compare these numbers with {name} — in person, or over a call. If they match on both phones, nobody is intercepting your messages.", { name: peerName ?? t("the other person") })}</Text>
 
             <View style={[styles.numberBox, { backgroundColor: theme.surfaceElevated }]}>
               <Text style={[styles.number, { color: theme.text }]} selectable>
@@ -131,22 +130,16 @@ export default function VerifySafetyNumberScreen() {
               </Text>
             </View>
 
-            <Text style={[styles.footnote, { color: theme.textSecondary }]}>
-              If the numbers are different, your conversation may be being intercepted — stop
-              sending anything sensitive. Numbers also change if either of you reinstalls the app
-              or switches device, which is normal.
-            </Text>
+            <Text style={[styles.footnote, { color: theme.textSecondary }]}>{t("If the numbers are different, your conversation may be being intercepted — stop sending anything sensitive. Numbers also change if either of you reinstalls the app or switches device, which is normal.")}</Text>
 
             {conversationId ? (
               confirmed ? (
                 <View style={styles.confirmedRow}>
                   <Ionicons name="checkmark-circle" size={20} color={theme.online} />
-                  <Text style={[styles.confirmedText, { color: theme.online }]}>
-                    Marked as maximally secure
-                  </Text>
+                  <Text style={[styles.confirmedText, { color: theme.online }]}>{t("Marked as maximally secure")}</Text>
                 </View>
               ) : (
-                <Button title="Numbers match" onPress={handleConfirmMatch} />
+                <Button title={t("Numbers match")} onPress={handleConfirmMatch} />
               )
             ) : null}
           </>

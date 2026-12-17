@@ -18,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../hooks/useTheme";
 import { supabase } from "../lib/supabase";
 import { spacing } from "../theme";
+import { dateLocale, t, useLanguage } from "../lib/i18n";
 
 const APPEAL_EMAIL = "hello@gettelevo.space";
 
@@ -43,6 +44,7 @@ export function BanScreen({
   permanent: boolean;
   until: string | null;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const [copied, setCopied] = useState(false);
   const [text, setText] = useState("");
@@ -76,7 +78,7 @@ export function BanScreen({
   async function submit() {
     const message = text.trim();
     if (!message) {
-      setError("Write a few words about why the suspension should be lifted.");
+      setError(t("Write a few words about why the suspension should be lifted."));
       return;
     }
     setSending(true);
@@ -87,12 +89,12 @@ export function BanScreen({
       const code = rpcError.message ?? "";
       setError(
         code.includes("appeal_pending") || code.includes("ban_appeals_one_pending")
-          ? "Your request is already with a moderator. You'll see the answer here."
+          ? t("Your request is already with a moderator. You'll see the answer here.")
           : code.includes("too_many_appeals")
-            ? "You can send up to 3 requests a week. Try again later."
+            ? t("You can send up to 3 requests a week. Try again later.")
             : code.includes("not_suspended")
-              ? "This account is no longer suspended. Reopen the app."
-              : "Couldn't send the request. Check your connection and try again."
+              ? t("This account is no longer suspended. Reopen the app.")
+              : t("Couldn't send the request. Check your connection and try again.")
       );
       void loadAppeal();
       return;
@@ -115,41 +117,34 @@ export function BanScreen({
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Ionicons name="hand-left-outline" size={56} color={theme.danger} />
-          <Text style={[styles.title, { color: theme.text }]}>Account suspended</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t("Account suspended")}</Text>
           <Text style={[styles.body, { color: theme.textSecondary }]}>
             {permanent
-              ? "This account has been suspended indefinitely."
+              ? t("This account has been suspended indefinitely.")
               : until
-                ? `This account is suspended until ${new Date(until).toLocaleString()}.`
-                : "This account is currently suspended."}
+                ? t("This account is suspended until {v}.", { v: new Date(until).toLocaleString(dateLocale()) })
+                : t("This account is currently suspended.")}
           </Text>
           {reason ? <Text style={[styles.reason, { color: theme.textSecondary }]}>{reason}</Text> : null}
 
           {pending ? (
             <View style={[styles.statusBox, { backgroundColor: theme.surfaceElevated }]}>
               <Ionicons name="time-outline" size={20} color={theme.accent} />
-              <Text style={[styles.statusText, { color: theme.text }]}>
-                Your request is with a moderator. The answer will appear here, and the app unlocks by
-                itself if it's lifted.
-              </Text>
+              <Text style={[styles.statusText, { color: theme.text }]}>{t("Your request is with a moderator. The answer will appear here, and the app unlocks by itself if it's lifted.")}</Text>
             </View>
           ) : (
             <>
               {denied ? (
                 <View style={[styles.statusBox, { backgroundColor: theme.surfaceElevated }]}>
                   <Ionicons name="close-circle-outline" size={20} color={theme.danger} />
-                  <Text style={[styles.statusText, { color: theme.text }]}>
-                    A moderator reviewed your last request and kept the suspension.
-                  </Text>
+                  <Text style={[styles.statusText, { color: theme.text }]}>{t("A moderator reviewed your last request and kept the suspension.")}</Text>
                 </View>
               ) : null}
-              <Text style={[styles.label, { color: theme.textSecondary }]}>
-                Think this is a mistake? Tell the moderator what happened.
-              </Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>{t("Think this is a mistake? Tell the moderator what happened.")}</Text>
               <TextInput
                 value={text}
                 onChangeText={setText}
-                placeholder="Why should the suspension be lifted?"
+                placeholder={t("Why should the suspension be lifted?")}
                 placeholderTextColor={theme.textSecondary}
                 multiline
                 maxLength={1000}
@@ -168,14 +163,14 @@ export function BanScreen({
                 {sending ? (
                   <ActivityIndicator color="#1A1414" />
                 ) : (
-                  <Text style={styles.buttonText}>Request unblock</Text>
+                  <Text style={styles.buttonText}>{t("Request unblock")}</Text>
                 )}
               </Pressable>
             </>
           )}
 
           <View style={[styles.idBox, { backgroundColor: theme.surfaceElevated }]}>
-            <Text style={[styles.idLabel, { color: theme.textSecondary }]}>Your account ID</Text>
+            <Text style={[styles.idLabel, { color: theme.textSecondary }]}>{t("Your account ID")}</Text>
             <Pressable onPress={copyId} style={styles.idRow}>
               <Text style={[styles.idValue, { color: theme.text }]} selectable>
                 {userId}
@@ -185,9 +180,7 @@ export function BanScreen({
           </View>
 
           <Pressable onPress={openEmail} accessibilityRole="link">
-            <Text style={[styles.emailLink, { color: theme.textSecondary }]}>
-              Or email {APPEAL_EMAIL} with your account ID
-            </Text>
+            <Text style={[styles.emailLink, { color: theme.textSecondary }]}>{t("Or email {APPEAL_EMAIL} with your account ID", { APPEAL_EMAIL })}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

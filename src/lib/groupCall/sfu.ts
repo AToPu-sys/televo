@@ -11,10 +11,12 @@ import { configureForVoiceCall } from "expo-speaker-toggle";
 
 import { getWebRtc } from "../webrtcModule";
 
-/** Group-call router address, e.g. wss://sfu.gettelevo.space. Group calls
- * are hidden in builds without one. */
+/** Group-call router address, e.g. wss://sfu.gettelevo.space. Without one,
+ * group calls go phone to phone. */
 export const SFU_URL: string | null = process.env.EXPO_PUBLIC_SFU_URL || null;
-export const groupCallsAvailable = (): boolean => !!SFU_URL && !!getWebRtc();
+/** Group calls work in every build with WebRTC: through the router when one
+ * is configured, otherwise phone to phone (mesh.ts, for small calls). */
+export const groupCallsAvailable = (): boolean => !!getWebRtc();
 
 export type RemoteParticipant = { userId: string; stream: MediaStream | null; hasVideo: boolean };
 

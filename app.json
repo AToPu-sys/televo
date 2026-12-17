@@ -2,7 +2,7 @@
   "expo": {
     "name": "Televo",
     "slug": "televo",
-    "version": "1.0.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "televo",
@@ -24,7 +24,7 @@
           "remote-notification"
         ]
       },
-      "buildNumber": "112",
+      "buildNumber": "120",
       "associatedDomains": [
         "applinks:gettelevo.space",
         "webcredentials:gettelevo.space"
@@ -42,6 +42,16 @@
               "scheme": "https",
               "host": "gettelevo.space",
               "pathPrefix": "/auth/"
+            },
+            {
+              "scheme": "https",
+              "host": "gettelevo.space",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "gettelevo.space",
+              "pathPrefix": "/join/"
             }
           ],
           "category": [
@@ -65,7 +75,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 110,
+      "versionCode": 118,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.WRITE_CONTACTS",

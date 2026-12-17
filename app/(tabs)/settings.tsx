@@ -1,19 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Linking, Pressable, Share, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Avatar } from "../../src/components/Avatar";
 import { Button } from "../../src/components/Button";
+import { PhoneVerification } from "../../src/components/PhoneVerification";
 import { TelevoIdRow } from "../../src/components/TelevoIdRow";
 import { TextField } from "../../src/components/TextField";
 import { useAuth } from "../../src/hooks/useAuth";
 import { useTheme } from "../../src/hooks/useTheme";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../../src/lib/legal";
-import { normalizePhone } from "../../src/lib/phone";
+import { storedPhone } from "../../src/lib/phone";
 import { supabase } from "../../src/lib/supabase";
 import { radius, spacing } from "../../src/theme";
+import { setLanguage, t, useLanguage } from "../../src/lib/i18n";
 
 type Profile = {
   display_name: string;
@@ -26,6 +28,7 @@ type Profile = {
 };
 
 export default function SettingsScreen() {
+  const language = useLanguage();
   const { theme, preference, setPreference } = useTheme();
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -76,35 +79,46 @@ export default function SettingsScreen() {
     if (!user?.id) return;
     setPhoneError(null);
 
-    // Normalised, not just trimmed, and with the same helper signup uses.
-    // Storing "+998 90 123-45-67" here and "+998901234567" at signup makes
-    // them two different strings: the unique index on profiles.phone would
-    // let the same number exist twice, and contact discovery — which hashes
-    // the normalised form — would only ever match one of them.
-    const trimmed = phoneDraft.trim() ? normalizePhone(phoneDraft) : "";
-    if (trimmed && !/^\+[1-9]\d{6,14}$/.test(trimmed)) {
-      setPhoneError("Use international format, e.g. +14155552671.");
+    const next = storedPhone(phoneDraft);
+    if (!next) {
+      setPhoneError(t("Use international format, e.g. +14155552671."));
       return;
     }
 
-    setSavingPhone(true);
-    try {
-      // Omitting new_phone (undefined) hits the function's `default null`,
-      // which is how the number gets cleared.
-      const { error } = await supabase.rpc("set_my_phone", {
-        new_phone: trimmed || undefined,
-      });
-      if (error) throw error;
-      setProfile((current) => (current ? { ...current, phone: trimmed || null } : current));
-    } catch (caught) {
-      setPhoneError(
-        caught instanceof Error && caught.message.includes("duplicate")
-          ? "That number is already linked to another account."
-          : "Couldn't save your number. Try again."
+    const save = async () => {
+      setSavingPhone(true);
+      try {
+        const { error } = await supabase.rpc("set_my_phone", { new_phone: next });
+        if (error) throw new Error(error.message);
+        setProfile((current) => (current ? { ...current, phone: next } : current));
+        setPhoneDraft(next);
+      } catch (caught) {
+        const message = caught instanceof Error ? caught.message : "";
+        setPhoneError(
+          message.includes("duplicate")
+            ? t("That number is already linked to another account.")
+            : message.includes("phone_change_too_soon")
+              ? t("You can change your number once in 30 days.")
+              : t("Couldn't save your number. Try again.")
+        );
+      } finally {
+        setSavingPhone(false);
+      }
+    };
+
+    // A change starts the 30-day wait (109), so confirm the digits first.
+    if (profile?.phone && profile.phone !== next) {
+      Alert.alert(
+        t("Change number to {v}?", { v: next }),
+        t("Check it carefully. You can't change it again for 30 days."),
+        [
+          { text: t("Cancel"), style: "cancel" },
+          { text: t("Change"), onPress: () => void save() },
+        ]
       );
-    } finally {
-      setSavingPhone(false);
+      return;
     }
+    await save();
   }
 
   async function handleToggleNotifyMessages(next: boolean) {
@@ -132,23 +146,23 @@ export default function SettingsScreen() {
   // deactivate, and not by emailing support.
   function handleDeleteAccount() {
     Alert.alert(
-      "Delete account?",
-      "Your profile becomes \"Deleted Account\" and you can never sign in again. People you've chatted with keep their existing conversation history, but can no longer message or call you. This cannot be undone.",
+      t("Delete account?"),
+      t("Your profile becomes \"Deleted Account\" and you can never sign in again. People you've chatted with keep their existing conversation history, but can no longer message or call you. This cannot be undone."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("Delete"),
           style: "destructive",
           onPress: () => {
-            Alert.alert("Are you sure?", "This is permanent and cannot be reversed.", [
-              { text: "Cancel", style: "cancel" },
+            Alert.alert(t("Are you sure?"), t("This is permanent and cannot be reversed."), [
+              { text: t("Cancel"), style: "cancel" },
               {
-                text: "Delete forever",
+                text: t("Delete forever"),
                 style: "destructive",
                 onPress: async () => {
                   const { error } = await supabase.rpc("delete_own_account");
                   if (error) {
-                    Alert.alert("Couldn't delete account", error.message);
+                    Alert.alert(t("Couldn't delete account"), error.message);
                     return;
                   }
                   // The account is gone; drop the now-orphaned local session.
@@ -163,10 +177,10 @@ export default function SettingsScreen() {
   }
 
   function handleSignOut() {
-    Alert.alert("Sign out", "You'll need to sign in again to read your messages.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Sign out"), t("You'll need to sign in again to read your messages."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Sign out",
+        text: t("Sign out"),
         style: "destructive",
         onPress: () => {
           void signOut();
@@ -180,14 +194,14 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Settings</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Settings")}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable
           onPress={() => router.push("/edit-profile" as never)}
           accessibilityRole="button"
-          accessibilityLabel="Edit profile"
+          accessibilityLabel={t("Edit profile")}
           style={[styles.profileCard, { backgroundColor: theme.surfaceElevated }]}
         >
           <Avatar
@@ -198,7 +212,7 @@ export default function SettingsScreen() {
           />
           <View style={styles.profileText}>
             <Text style={[styles.profileName, { color: theme.text }]} numberOfLines={1}>
-              {profile?.display_name ?? "Loading…"}
+              {profile?.display_name ?? t("Loading…")}
             </Text>
             {profile?.username ? (
               <Text style={[styles.profileHandle, { color: theme.textSecondary }]}>
@@ -212,21 +226,39 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PROFILE</Text>
+        {profile?.username ? (
+          <Pressable
+            onPress={() => void Share.share({ message: `https://gettelevo.space/u/${profile.username}` })}
+            accessibilityRole="button"
+            accessibilityLabel={t("Share my Televo link")}
+            style={[styles.profileCard, { backgroundColor: theme.surfaceElevated, marginTop: -8 }]}
+          >
+            <Ionicons name="link-outline" size={22} color={theme.accent} />
+            <View style={styles.profileText}>
+              <Text style={[styles.profileName, { color: theme.text, fontSize: 16 }]}>{t("Share my Televo link")}</Text>
+              <Text style={[styles.profileEmail, { color: theme.textSecondary }]} numberOfLines={1}>
+                gettelevo.space/u/{profile.username}
+              </Text>
+            </View>
+            <Ionicons name="share-outline" size={20} color={theme.textSecondary} />
+          </Pressable>
+        ) : null}
+
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("PROFILE")}</Text>
         <Pressable
           onPress={() => router.push("/edit-profile" as never)}
           accessibilityRole="button"
-          accessibilityLabel={profile?.bio ? "Edit bio" : "Add a bio"}
+          accessibilityLabel={profile?.bio ? t("Edit bio") : t("Add a bio")}
           style={[styles.section, { backgroundColor: theme.surfaceElevated }]}
         >
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>Bio</Text>
+          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>{t("Bio")}</Text>
           <Text
             style={[
               styles.sectionValue,
               { color: profile?.bio ? theme.text : theme.textSecondary },
             ]}
           >
-            {profile?.bio || "Add a few words about yourself"}
+            {profile?.bio || t("Add a few words about yourself")}
           </Text>
         </Pressable>
 
@@ -234,37 +266,47 @@ export default function SettingsScreen() {
 
         <View style={[styles.section, { backgroundColor: theme.surfaceElevated, paddingVertical: spacing.md }]}>
           <TextField
-            label="Phone number"
+            label={t("Phone number")}
             value={phoneDraft}
             onChangeText={setPhoneDraft}
             keyboardType="phone-pad"
             autoComplete="tel"
             placeholder="+1 415 555 2671"
-            hint="Optional — lets friends find you from their contacts."
+            hint={t("Required. Friends find you by it from their contacts.")}
             error={phoneError}
           />
-          {phoneDraft.trim() !== (profile?.phone ?? "") ? (
+          {phoneDraft.trim() && phoneDraft.trim() !== (profile?.phone ?? "") ? (
             <Button
-              title="Save number"
+              title={t("Save number")}
               onPress={handleSavePhone}
               loading={savingPhone}
               style={styles.savePhoneButton}
             />
           ) : null}
+          {/* Remounted when the number changes: a new number is unconfirmed. */}
+          <PhoneVerification
+            key={profile?.phone ?? ""}
+            onVerified={() =>
+              void supabase.rpc("get_my_phone").then(({ data }) => {
+                setProfile((current) => (current ? { ...current, phone: data ?? null } : current));
+                setPhoneDraft(data ?? "");
+              })
+            }
+          />
         </View>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PREFERENCES</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("PREFERENCES")}</Text>
         <View style={[styles.section, { backgroundColor: theme.surfaceElevated }]}>
           <View style={styles.settingRow}>
             <View style={styles.settingLabel}>
               <Ionicons name="moon" size={20} color={theme.accent} />
-              <Text style={[styles.settingText, { color: theme.text }]}>Dark mode</Text>
+              <Text style={[styles.settingText, { color: theme.text }]}>{t("Dark mode")}</Text>
             </View>
             <Switch
               value={isDark}
               onValueChange={(next) => setPreference(next ? "dark" : "light")}
               trackColor={{ true: theme.accent, false: theme.border }}
-              accessibilityLabel="Dark mode"
+              accessibilityLabel={t("Dark mode")}
             />
           </View>
 
@@ -273,31 +315,48 @@ export default function SettingsScreen() {
           <Pressable
             onPress={() => setPreference("system")}
             accessibilityRole="button"
-            accessibilityLabel="Match system theme"
+            accessibilityLabel={t("Match system theme")}
             style={styles.settingRow}
           >
             <View style={styles.settingLabel}>
               <Ionicons name="phone-portrait-outline" size={20} color={theme.accent} />
-              <Text style={[styles.settingText, { color: theme.text }]}>Match system</Text>
+              <Text style={[styles.settingText, { color: theme.text }]}>{t("Match system")}</Text>
             </View>
             {preference === "system" ? (
               <Ionicons name="checkmark" size={20} color={theme.accent} />
             ) : null}
           </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+          <Pressable
+            onPress={() => setLanguage(language === "ru" ? "en" : "ru")}
+            accessibilityRole="button"
+            accessibilityLabel={t("Language")}
+            style={styles.settingRow}
+          >
+            <View style={styles.settingLabel}>
+              <Ionicons name="language-outline" size={20} color={theme.accent} />
+              <Text style={[styles.settingText, { color: theme.text }]}>{t("Language")}</Text>
+            </View>
+            <Text style={[styles.settingText, { color: theme.textSecondary }]}>
+              {language === "ru" ? "Русский" : "English"}
+            </Text>
+          </Pressable>
         </View>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>NOTIFICATIONS</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("NOTIFICATIONS")}</Text>
         <View style={[styles.section, { backgroundColor: theme.surfaceElevated }]}>
           <View style={styles.settingRow}>
             <View style={styles.settingLabel}>
               <Ionicons name="chatbubble-outline" size={20} color={theme.accent} />
-              <Text style={[styles.settingText, { color: theme.text }]}>Messages</Text>
+              <Text style={[styles.settingText, { color: theme.text }]}>{t("Messages")}</Text>
             </View>
             <Switch
               value={profile?.notify_messages ?? true}
               onValueChange={handleToggleNotifyMessages}
               trackColor={{ true: theme.accent, false: theme.border }}
-              accessibilityLabel="Message notifications"
+              accessibilityLabel={t("Message notifications")}
             />
           </View>
 
@@ -306,27 +365,27 @@ export default function SettingsScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingLabel}>
               <Ionicons name="call-outline" size={20} color={theme.accent} />
-              <Text style={[styles.settingText, { color: theme.text }]}>Calls</Text>
+              <Text style={[styles.settingText, { color: theme.text }]}>{t("Calls")}</Text>
             </View>
             <Switch
               value={profile?.notify_calls ?? true}
               onValueChange={handleToggleNotifyCalls}
               trackColor={{ true: theme.accent, false: theme.border }}
-              accessibilityLabel="Call notifications"
+              accessibilityLabel={t("Call notifications")}
             />
           </View>
         </View>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>PRIVACY & SOCIAL</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("PRIVACY & SOCIAL")}</Text>
         <Pressable
           onPress={() => router.push("/find-friends")}
           accessibilityRole="button"
-          accessibilityLabel="Find friends from your contacts"
+          accessibilityLabel={t("Find friends from your contacts")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="person-add-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Find friends</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Find friends")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -334,12 +393,12 @@ export default function SettingsScreen() {
         <Pressable
           onPress={() => router.push("/privacy-security")}
           accessibilityRole="button"
-          accessibilityLabel="Privacy and Security"
+          accessibilityLabel={t("Privacy and Security")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="lock-closed-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Privacy & Security</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Privacy & Security")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -347,28 +406,28 @@ export default function SettingsScreen() {
         <Pressable
           onPress={() => router.push("/storage")}
           accessibilityRole="button"
-          accessibilityLabel="Storage"
+          accessibilityLabel={t("Storage")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="folder-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Storage</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Storage")}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>ABOUT & SUPPORT</Text>
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("ABOUT & SUPPORT")}</Text>
         {/* App Review checks that the privacy policy and terms are reachable
             from inside the app, not only from the store listing. */}
         <Pressable
           onPress={() => Linking.openURL(TERMS_URL)}
           accessibilityRole="link"
-          accessibilityLabel="Terms of Service"
+          accessibilityLabel={t("Terms of Service")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="document-text-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Terms of Service</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Terms of Service")}</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -376,12 +435,12 @@ export default function SettingsScreen() {
         <Pressable
           onPress={() => Linking.openURL(PRIVACY_URL)}
           accessibilityRole="link"
-          accessibilityLabel="Privacy Policy"
+          accessibilityLabel={t("Privacy Policy")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="shield-checkmark-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Privacy Policy</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Privacy Policy")}</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={theme.textSecondary} />
         </Pressable>
@@ -398,26 +457,26 @@ export default function SettingsScreen() {
         <Pressable
           onPress={() => Linking.openURL(SUPPORT_URL)}
           accessibilityRole="link"
-          accessibilityLabel="Contact support"
+          accessibilityLabel={t("Contact support")}
           style={[styles.section, styles.settingRow, { backgroundColor: theme.surfaceElevated }]}
         >
           <View style={styles.settingLabel}>
             <Ionicons name="mail-outline" size={20} color={theme.accent} />
-            <Text style={[styles.settingText, { color: theme.text }]}>Contact support</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>{t("Contact support")}</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={theme.textSecondary} />
         </Pressable>
 
-        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>ACCOUNT</Text>
-        <Button title="Sign out" variant="secondary" onPress={handleSignOut} />
+        <Text style={[styles.groupLabel, { color: theme.textSecondary }]}>{t("ACCOUNT")}</Text>
+        <Button title={t("Sign out")} variant="secondary" onPress={handleSignOut} />
 
         <Pressable
           onPress={handleDeleteAccount}
           accessibilityRole="button"
-          accessibilityLabel="Delete account"
+          accessibilityLabel={t("Delete account")}
           style={styles.deleteAccountRow}
         >
-          <Text style={[styles.deleteAccountText, { color: theme.danger }]}>Delete account</Text>
+          <Text style={[styles.deleteAccountText, { color: theme.danger }]}>{t("Delete account")}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

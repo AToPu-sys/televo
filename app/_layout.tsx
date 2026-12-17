@@ -39,11 +39,12 @@ import { ToastProvider } from "../src/hooks/useToast";
 import { AppLockProvider, useAppLock } from "../src/hooks/useAppLock";
 import { AuthProvider, useAuth } from "../src/hooks/useAuth";
 import { useBanStatus } from "../src/hooks/useBanStatus";
+import { useRequirePhone } from "../src/hooks/useRequirePhone";
 import { CallManagerProvider, useCallManager } from "../src/hooks/useCallManager";
 import { GroupCallProvider, useGroupCall } from "../src/hooks/useGroupCall";
 import { GroupCallOverlay, OneToOneAddButton } from "../src/components/GroupCallOverlay";
 import { E2eeProvider } from "../src/hooks/useE2ee";
-import { loadLanguage } from "../src/lib/i18n";
+import { loadLanguage, t, useLanguage } from "../src/lib/i18n";
 import { supabase } from "../src/lib/supabase";
 import { mayApplyAuthLink } from "../src/lib/authLinkGuard";
 import { usePresenceHeartbeat } from "../src/hooks/usePresence";
@@ -153,7 +154,7 @@ function useAuthDeepLinks() {
         // point of handling this link at all.
         show({
           kind: "error",
-          message: "This sign-in link has expired",
+          message: t("This sign-in link has expired"),
           detail: "Enter the 6-digit code from the same email instead, or request a new one.",
         });
         // Opening this link is what NAVIGATES to it in the first place —
@@ -174,7 +175,7 @@ function useAuthDeepLinks() {
         if (!(await mayApplyAuthLink(accessToken, current.session?.user.id ?? null))) {
           show({
             kind: "error",
-            message: "This link can't be used here",
+            message: t("This link can't be used here"),
             detail: current.session
               ? "It belongs to a different account."
               : "Open the link on the device where you asked for it, or enter the 6-digit code.",
@@ -186,7 +187,7 @@ function useAuthDeepLinks() {
           refresh_token: refreshToken,
         });
         if (error) {
-          show({ kind: "error", message: "Couldn't sign in from this link", detail: error.message });
+          show({ kind: "error", message: t("Couldn't sign in from this link"), detail: error.message });
         }
         // On success, onAuthStateChange's SIGNED_IN fires from setSession
         // itself and RootNavigator's redirect takes it from there.
@@ -209,6 +210,11 @@ function RootNavigator() {
   const router = useRouter();
   const { minimized } = useCallManager();
   const banStatus = useBanStatus(user?.id);
+  useRequirePhone(
+    user?.id,
+    !initializing && appLockReady && !isLocked && !needsMfaChallenge && !recoveringPassword &&
+      !banStatus?.bannedUntil && segments[0] === "(tabs)"
+  );
   const wideWeb = useWideWeb();
   const showSidebar = wideWeb && !!session && segments[0] !== "(auth)" && !needsMfaChallenge && !recoveringPassword;
   useAuthDeepLinks();
@@ -327,6 +333,7 @@ function RootNavigator() {
           <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="new-group" options={{ presentation: "modal" }} />
           <Stack.Screen name="find-friends" options={{ presentation: "modal" }} />
+          <Stack.Screen name="add-phone" options={{ presentation: "fullScreenModal", gestureEnabled: false }} />
           <Stack.Screen name="privacy-security" options={{ presentation: "modal" }} />
           <Stack.Screen name="storage" options={{ presentation: "modal" }} />
           <Stack.Screen name="set-passcode" options={{ presentation: "modal" }} />
@@ -565,22 +572,21 @@ function AuthedProviders({ children }: { children: ReactNode }) {
  * failed) — plain colors from the system scheme only.
  */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useLanguage();
   const dark = useColorScheme() === "dark";
   useEffect(() => {
     recordError(error, false);
   }, [error]);
   return (
     <View style={[errorStyles.container, { backgroundColor: dark ? "#0E1621" : "#FFFFFF" }]}>
-      <Text style={[errorStyles.title, { color: dark ? "#FFFFFF" : "#000000" }]}>Something went wrong</Text>
-      <Text style={[errorStyles.body, { color: dark ? "#A0A9B4" : "#707579" }]}>
-        This screen ran into a problem. Your messages are safe — try again.
-      </Text>
+      <Text style={[errorStyles.title, { color: dark ? "#FFFFFF" : "#000000" }]}>{t("Something went wrong")}</Text>
+      <Text style={[errorStyles.body, { color: dark ? "#A0A9B4" : "#707579" }]}>{t("This screen ran into a problem. Your messages are safe — try again.")}</Text>
       <Pressable
         onPress={() => void retry()}
         style={errorStyles.button}
         accessibilityRole="button"
       >
-        <Text style={errorStyles.buttonText}>Try again</Text>
+        <Text style={errorStyles.buttonText}>{t("Try again")}</Text>
       </Pressable>
     </View>
   );

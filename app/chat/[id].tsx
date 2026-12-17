@@ -21,6 +21,7 @@ import { ActionSheet, type ActionSheetOption } from "../../src/components/Action
 import { ReactionPickerRow } from "../../src/components/Reactions";
 import { useReactions } from "../../src/hooks/useReactions";
 import { summarize } from "../../src/lib/reactions";
+import { canTranslate, translateText } from "../../src/lib/translate";
 import { Avatar } from "../../src/components/Avatar";
 import { MediaViewer, type MediaViewerItem } from "../../src/components/MediaViewer";
 import { MessageBubble } from "../../src/components/MessageBubble";
@@ -44,14 +45,15 @@ import { useToast } from "../../src/hooks/useToast";
 import { useTyping } from "../../src/hooks/useTyping";
 import { useVoiceRecorder, VOICE_MAX_MS } from "../../src/hooks/useVoiceRecorder";
 import { radius, spacing } from "../../src/theme";
+import { dateLocale, t, useLanguage } from "../../src/lib/i18n";
 
 const SELF_DESTRUCT_OPTIONS: { label: string; seconds: number | null }[] = [
-  { label: "Off", seconds: null },
-  { label: "30 seconds", seconds: 30 },
-  { label: "1 minute", seconds: 60 },
-  { label: "1 hour", seconds: 3600 },
-  { label: "1 day", seconds: 86400 },
-  { label: "1 week", seconds: 604800 },
+  { label: t("Off"), seconds: null },
+  { label: t("30 seconds"), seconds: 30 },
+  { label: t("1 minute"), seconds: 60 },
+  { label: t("1 hour"), seconds: 3600 },
+  { label: t("1 day"), seconds: 86400 },
+  { label: t("1 week"), seconds: 604800 },
 ];
 
 /** A call in this conversation, shown inline in the history like a message. */
@@ -83,7 +85,7 @@ function describeCall(call: CallItem, viewerId: string | undefined): { title: st
       const secs = Math.max(0, Math.round((new Date(call.endedAt).getTime() - new Date(call.startedAt).getTime()) / 1000));
       detail += `, ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
     }
-    return { title: missed ? `Missed ${noun.toLowerCase()}` : noun, detail, failed: missed };
+    return { title: missed ? t("Missed {v}", { v: noun.toLowerCase() }) : noun, detail, failed: missed };
   }
   const outgoing = call.callerId === viewerId;
   const video = call.kind === "video";
@@ -124,9 +126,9 @@ function dateSeparatorLabel(iso: string): string {
   const now = new Date();
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
+  if (diffDays === 0) return t("Today");
+  if (diffDays === 1) return t("Yesterday");
+  return date.toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "long",
     year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
@@ -159,6 +161,7 @@ function dateSeparatedRows(messages: ChatMessage[], calls: CallItem[] = []): Cha
 }
 
 export default function ConversationScreen() {
+  useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -325,14 +328,14 @@ export default function ConversationScreen() {
 
   async function startVoice() {
     if (callInProgress) {
-      showToast({ kind: "error", message: "Voice messages can't be recorded during a call." });
+      showToast({ kind: "error", message: t("Voice messages can't be recorded during a call.") });
       return;
     }
     const started = await voice.start();
     if (!started) {
       showToast({
         kind: "error",
-        message: "Microphone access is needed for voice messages. Allow it in iOS Settings → Televo.",
+        message: t("Microphone access is needed for voice messages. Allow it in iOS Settings → Televo."),
       });
     }
   }
@@ -348,7 +351,7 @@ export default function ConversationScreen() {
         await sendVoice(recording.uri, recording.durationMs, recording.waveform);
       }
     } catch {
-      showToast({ kind: "error", message: "Voice message couldn't be sent. Tap it to see details." });
+      showToast({ kind: "error", message: t("Voice message couldn't be sent. Tap it to see details.") });
     } finally {
       setVoiceSending(false);
     }
@@ -379,12 +382,12 @@ export default function ConversationScreen() {
     if (!keyChanged) return Promise.resolve(true);
     return new Promise((resolve) => {
       Alert.alert(
-        `${title}'s encryption key changed`,
-        "Compare safety numbers before sending. Send anyway only if you know why it changed, for example they reinstalled Televo.",
+        t("{title}'s encryption key changed", { title }),
+        t("Compare safety numbers before sending. Send anyway only if you know why it changed, for example they reinstalled Televo."),
         [
-          { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+          { text: t("Cancel"), style: "cancel", onPress: () => resolve(false) },
           {
-            text: "Verify",
+            text: t("Verify"),
             onPress: () => {
               resolve(false);
               if (conversation?.otherUserId) {
@@ -396,7 +399,7 @@ export default function ConversationScreen() {
             },
           },
           {
-            text: "Send anyway",
+            text: t("Send anyway"),
             style: "destructive",
             onPress: () => {
               acknowledgeKeyChange(id);
@@ -465,6 +468,7 @@ export default function ConversationScreen() {
   // Group chats call through the group-call server, so only in builds that have one.
   const canCall =
     !isAssistantChat &&
+    !conversation?.isSaved &&
     !conversation?.otherIsDeleted &&
     (conversation?.kind !== "group" || groupCall.available);
 
@@ -548,7 +552,7 @@ export default function ConversationScreen() {
     try {
       await startEncryptedChat(id, conversation.otherUserId ?? undefined);
       await refreshConversation();
-      showToast({ kind: "success", message: "Secret Chat turned on for this conversation." });
+      showToast({ kind: "success", message: t("Secret Chat turned on for this conversation.") });
     } catch (caught) {
       // Most commonly: the other person hasn't opened a version of the app
       // that publishes an encryption key yet. Named plainly rather than
@@ -559,7 +563,7 @@ export default function ConversationScreen() {
         message:
           caught instanceof Error
             ? caught.message
-            : "Couldn't turn on Secret Chat. Try again in a moment.",
+            : t("Couldn't turn on Secret Chat. Try again in a moment."),
       });
     } finally {
       setEnablingEncryption(false);
@@ -576,8 +580,8 @@ export default function ConversationScreen() {
     // reopen exactly that hole, so this explains the trade-off instead of
     // trying (and failing at the database) to disable it.
     Alert.alert(
-      "Secret Chats can't be turned off",
-      "Once end-to-end encryption is on for a chat, it stays on — for both of you. This is intentional: without it, either person could silently downgrade the other's chat back to plaintext with no warning. To go back to a regular chat, start a new conversation instead."
+      t("Secret Chats can't be turned off"),
+      t("Once end-to-end encryption is on for a chat, it stays on — for both of you. This is intentional: without it, either person could silently downgrade the other's chat back to plaintext with no warning. To go back to a regular chat, start a new conversation instead.")
     );
   }
 
@@ -585,7 +589,7 @@ export default function ConversationScreen() {
     if (!id || callState.phase !== "idle" || groupCall.phase !== "idle") return;
     if (conversation?.kind === "group") {
       void groupCall.startInGroup(id, kind === "video").catch((error) =>
-        Alert.alert("Group call", error instanceof Error ? error.message : "Couldn't start the call.")
+        Alert.alert(t("Group call"), error instanceof Error ? error.message : t("Couldn't start the call."))
       );
       return;
     }
@@ -623,10 +627,10 @@ export default function ConversationScreen() {
     const name = conversation.title || "this person";
 
     if (isBlocked) {
-      Alert.alert(`Unblock ${name}?`, undefined, [
-        { text: "Cancel", style: "cancel" },
+      Alert.alert(t("Unblock {name}?", { name }), undefined, [
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Unblock",
+          text: t("Unblock"),
           onPress: async () => {
             await supabase
               .from("blocked_users")
@@ -639,12 +643,12 @@ export default function ConversationScreen() {
       ]);
     } else {
       Alert.alert(
-        `Block ${name}?`,
-        "They won't be able to send you messages or call you.",
+        t("Block {name}?", { name }),
+        t("They won't be able to send you messages or call you."),
         [
-          { text: "Cancel", style: "cancel" },
+          { text: t("Cancel"), style: "cancel" },
           {
-            text: "Block",
+            text: t("Block"),
             style: "destructive",
             onPress: async () => {
               try {
@@ -652,8 +656,8 @@ export default function ConversationScreen() {
                 setIsBlocked(true);
               } catch (caught) {
                 Alert.alert(
-                  "Couldn't block",
-                  caught instanceof Error ? caught.message : "Please try again."
+                  t("Couldn't block"),
+                  caught instanceof Error ? caught.message : t("Please try again.")
                 );
               }
             },
@@ -672,12 +676,12 @@ export default function ConversationScreen() {
   function handleDeleteForMe() {
     if (!id || !user?.id) return;
     Alert.alert(
-      "Delete this chat?",
-      "It will be removed from your chat list. The other person keeps their copy, and it comes back if either of you sends a new message.",
+      t("Delete this chat?"),
+      t("It will be removed from your chat list. The other person keeps their copy, and it comes back if either of you sends a new message."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Delete for me",
+          text: t("Delete for me"),
           style: "destructive",
           onPress: async () => {
             const { error } = await supabase
@@ -686,7 +690,7 @@ export default function ConversationScreen() {
               .eq("conversation_id", id)
               .eq("user_id", user.id);
             if (error) {
-              Alert.alert("Couldn't delete chat", error.message);
+              Alert.alert(t("Couldn't delete chat"), error.message);
               return;
             }
             router.back();
@@ -705,17 +709,17 @@ export default function ConversationScreen() {
     if (!id || !conversation) return;
     const name = conversation.title || "this person";
     Alert.alert(
-      "Delete for everyone?",
-      `This permanently deletes the entire conversation with ${name} — every message, for both of you. This can't be undone.`,
+      t("Delete for everyone?"),
+      t("This permanently deletes the entire conversation with {name} — every message, for both of you. This can't be undone.", { name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Delete for everyone",
+          text: t("Delete for everyone"),
           style: "destructive",
           onPress: async () => {
             const { error } = await supabase.from("conversations").delete().eq("id", id);
             if (error) {
-              Alert.alert("Couldn't delete chat", error.message);
+              Alert.alert(t("Couldn't delete chat"), error.message);
               return;
             }
             router.back();
@@ -755,7 +759,7 @@ export default function ConversationScreen() {
     if (isEncrypted && conversation?.otherUserId) {
       options.push({
         key: "verify",
-        label: "Verify encryption",
+        label: t("Verify encryption"),
         icon: "shield-checkmark-outline",
         onPress: () => {
           router.push({
@@ -773,13 +777,13 @@ export default function ConversationScreen() {
     if (isEncrypted) {
       options.push({
         key: "self-destruct",
-        label: "Self-Destruct Timer",
+        label: t("Self-Destruct Timer"),
         icon: "timer-outline",
         onPress: handleOpenSelfDestructMenu,
       });
       options.push({
         key: "disable-encryption",
-        label: "Turn off Secret Chat",
+        label: t("Turn off Secret Chat"),
         icon: "lock-open-outline",
         onPress: handleDisableEncryptionBlocked,
       });
@@ -791,7 +795,7 @@ export default function ConversationScreen() {
       // without a published key joins later.
       options.push({
         key: "enable-encryption",
-        label: enablingEncryption ? "Turning on Secret Chat…" : "Enable Secret Chat",
+        label: enablingEncryption ? t("Turning on Secret Chat…") : t("Enable Secret Chat"),
         icon: "lock-closed-outline",
         onPress: handleEnableEncryption,
       });
@@ -799,7 +803,7 @@ export default function ConversationScreen() {
     if (conversation?.kind === "direct") {
       options.push({
         key: "block",
-        label: isBlocked ? "Unblock" : "Block",
+        label: isBlocked ? t("Unblock") : t("Block"),
         icon: isBlocked ? "checkmark-circle-outline" : "ban-outline",
         destructive: !isBlocked,
         onPress: handleBlockToggle,
@@ -808,7 +812,7 @@ export default function ConversationScreen() {
     if (!isAssistantChat) {
       options.push({
         key: "delete-for-me",
-        label: "Delete for me",
+        label: t("Delete for me"),
         icon: "trash-outline",
         destructive: true,
         onPress: handleDeleteForMe,
@@ -816,7 +820,7 @@ export default function ConversationScreen() {
       if (conversation?.kind === "direct") {
         options.push({
           key: "delete-for-both",
-          label: "Delete for everyone",
+          label: t("Delete for everyone"),
           icon: "trash-outline",
           destructive: true,
           onPress: handleDeleteForBoth,
@@ -851,7 +855,7 @@ export default function ConversationScreen() {
           if (caught instanceof MissingSessionKeyError) {
             showToast({
               kind: "error",
-              message: "Can't send yet",
+              message: t("Can't send yet"),
               detail:
                 "This device is still catching up on this chat's encryption. Ask the other person to open this chat once.",
             });
@@ -882,15 +886,18 @@ export default function ConversationScreen() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(
-        "Photo access needed",
-        "Allow photo library access to send images, or enable it in Settings."
+        t("Photo access needed"),
+        t("Allow photo library access to send images, or enable it in Settings.")
       );
       return;
     }
 
     const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
-        quality: 0.7,
+        // Photos are shrunk when they are uploaded (src/lib/compress.ts), so
+        // the picker hands over the original; videos are re-encoded to 720p H.264.
+        quality: 1,
+        videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
       });
     if (picked.canceled || !picked.assets?.[0]) return;
 
@@ -905,14 +912,14 @@ export default function ConversationScreen() {
         if (caught instanceof MissingSessionKeyError) {
           showToast({
             kind: "error",
-            message: "Can't send yet",
+            message: t("Can't send yet"),
             detail:
               "This device is still catching up on this chat's encryption. Ask the other person to open this chat once.",
           });
         } else {
           showToast({
             kind: "error",
-            message: "Upload failed",
+            message: t("Upload failed"),
             detail: caught instanceof Error ? caught.message : "Please try again.",
           });
         }
@@ -944,14 +951,14 @@ export default function ConversationScreen() {
         if (caught instanceof MissingSessionKeyError) {
           showToast({
             kind: "error",
-            message: "Can't send yet",
+            message: t("Can't send yet"),
             detail:
               "This device is still catching up on this chat's encryption. Ask the other person to open this chat once.",
           });
         } else {
           showToast({
             kind: "error",
-            message: "Upload failed",
+            message: t("Upload failed"),
             detail: caught instanceof Error ? caught.message : "Please try again.",
           });
         }
@@ -994,8 +1001,8 @@ export default function ConversationScreen() {
   function handleReportMessage(message: ChatMessage) {
     if (!user?.id) return;
     Alert.alert(
-      "Report message",
-      "Choose what's wrong. Sending a report shares this message and the recent messages around it with our moderation, which uses an AI model run by Groq to check it. Secret Chats are never shared.",
+      t("Report message"),
+      t("Choose what's wrong. Sending a report shares this message and the recent messages around it with our moderation, which uses an AI model run by Groq to check it. Secret Chats are never shared."),
       [
         ...REPORT_REASONS.map((reason) => ({
           text: reason.label,
@@ -1022,15 +1029,15 @@ export default function ConversationScreen() {
               })
               .then(({ error }) => {
                 Alert.alert(
-                  error ? "Couldn't send report" : "Report sent",
+                  error ? t("Couldn't send report") : t("Report sent"),
                   error
                     ? reportErrorMessage(error.message)
-                    : "Thanks — this has been sent to us for review. You can also block this person."
+                    : t("Thanks — this has been sent to us for review. You can also block this person.")
                 );
               });
           },
         })),
-        { text: "Cancel", style: "cancel" as const },
+        { text: t("Cancel"), style: "cancel" as const },
       ]
     );
   }
@@ -1042,7 +1049,7 @@ export default function ConversationScreen() {
     const options: ActionSheetOption[] = [
       {
         key: "reply",
-        label: "Reply",
+        label: t("Reply"),
         icon: "arrow-undo-outline",
         onPress: () => {
           setEditTarget(null);
@@ -1051,7 +1058,7 @@ export default function ConversationScreen() {
       },
       {
         key: "forward",
-        label: "Forward",
+        label: t("Forward"),
         icon: "arrow-redo-outline",
         onPress: () => {
           // Cast: Expo Router's typed-routes generation doesn't pick up
@@ -1066,10 +1073,24 @@ export default function ConversationScreen() {
       },
     ];
 
+    // Not in Secret Chats: their text stays inside Televo.
+    if (canTranslate && isEncrypted === false && message.body?.trim() && (message.kind === "text" || message.kind === "image")) {
+      options.push({
+        key: "translate",
+        label: t("Translate"),
+        icon: "language-outline",
+        onPress: () => {
+          void translateText(message.body as string).then((ok) => {
+            if (!ok) Alert.alert(t("Translation isn't available"), t("Install a translator app and try again."));
+          });
+        },
+      });
+    }
+
     if (!isOwn) {
       options.push({
         key: "report",
-        label: "Report",
+        label: t("Report"),
         icon: "flag-outline",
         destructive: true,
         onPress: () => handleReportMessage(message),
@@ -1079,7 +1100,7 @@ export default function ConversationScreen() {
     if (canEdit) {
       options.push({
         key: "edit",
-        label: "Edit",
+        label: t("Edit"),
         icon: "pencil-outline",
         onPress: () => {
           setReplyTarget(null);
@@ -1094,14 +1115,14 @@ export default function ConversationScreen() {
     if (isOwn) {
       options.push({
         key: "delete",
-        label: "Delete",
+        label: t("Delete"),
         icon: "trash-outline",
         destructive: true,
         onPress: () => {
           deleteMessage(message.id).catch((caught: unknown) => {
             Alert.alert(
-              "Couldn't delete",
-              caught instanceof Error ? caught.message : "Please try again."
+              t("Couldn't delete"),
+              caught instanceof Error ? caught.message : t("Please try again.")
             );
           });
         },
@@ -1129,14 +1150,14 @@ export default function ConversationScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back to chats"
+          accessibilityLabel={t("Back to chats")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={28} color={theme.accent} />
         </Pressable>
         <Pressable
           style={styles.headerIdentity}
-          disabled={(conversation?.kind !== "group" && !conversation?.otherUserId) || isAssistantChat}
+          disabled={(conversation?.kind !== "group" && !conversation?.otherUserId) || isAssistantChat || !!conversation?.isSaved}
           onPress={() => {
             if (conversation?.kind === "group") {
               router.push({ pathname: "/group-info" as never, params: { conversationId: id } });
@@ -1148,7 +1169,7 @@ export default function ConversationScreen() {
             }
           }}
           accessibilityRole="button"
-          accessibilityLabel={conversation?.kind === "group" ? `${title} group info` : `View ${title}'s profile`}
+          accessibilityLabel={conversation?.kind === "group" ? t("{title} group info", { title }) : t("View {title}'s profile", { title })}
         >
           <Avatar name={title} uri={conversation?.avatarUrl ?? null} size={38} />
           <View style={styles.headerText}>
@@ -1194,7 +1215,7 @@ export default function ConversationScreen() {
             <Pressable
               onPress={() => handleCall("audio")}
               accessibilityRole="button"
-              accessibilityLabel="Voice call"
+              accessibilityLabel={t("Voice call")}
               hitSlop={10}
               style={styles.headerAction}
             >
@@ -1204,7 +1225,7 @@ export default function ConversationScreen() {
             <Pressable
               onPress={() => handleCall("video")}
               accessibilityRole="button"
-              accessibilityLabel="Video call"
+              accessibilityLabel={t("Video call")}
               hitSlop={10}
               style={styles.headerAction}
             >
@@ -1217,7 +1238,7 @@ export default function ConversationScreen() {
           <Pressable
             onPress={handleHeaderMenu}
             accessibilityRole="button"
-            accessibilityLabel="Chat options"
+            accessibilityLabel={t("Chat options")}
             hitSlop={10}
             style={styles.headerAction}
           >
@@ -1238,10 +1259,7 @@ export default function ConversationScreen() {
         {keyChanged ? (
           <View style={[styles.keyChangedBanner, { backgroundColor: theme.danger }]}>
             <Ionicons name="warning-outline" size={16} color="#FFFFFF" />
-            <Text style={styles.keyChangedText}>
-              {title}'s encryption key changed. This can happen after a reinstall — or it can mean
-              someone intercepted this chat.
-            </Text>
+            <Text style={styles.keyChangedText}>{t("{title}'s encryption key changed. This can happen after a reinstall — or it can mean someone intercepted this chat.", { title })}</Text>
             <Pressable
               onPress={() => {
                 if (conversation?.otherUserId) {
@@ -1253,7 +1271,7 @@ export default function ConversationScreen() {
               }}
               hitSlop={8}
             >
-              <Text style={styles.keyChangedAction}>Verify</Text>
+              <Text style={styles.keyChangedAction}>{t("Verify")}</Text>
             </Pressable>
             <Pressable onPress={() => acknowledgeKeyChange(id)} hitSlop={8}>
               <Ionicons name="close" size={18} color="#FFFFFF" />
@@ -1268,13 +1286,8 @@ export default function ConversationScreen() {
         ) : webSecretChat ? (
           <View style={[styles.center, { paddingHorizontal: 32, gap: 12 }]}>
             <Ionicons name="lock-closed" size={40} color={theme.accent} />
-            <Text style={{ color: theme.text, fontSize: 18, fontWeight: "700", textAlign: "center" }}>
-              This Secret Chat lives on your phone
-            </Text>
-            <Text style={{ color: theme.textSecondary, fontSize: 15, textAlign: "center", lineHeight: 21, maxWidth: 420 }}>
-              Its keys never leave the phone it was started on, so it can't be opened in a browser. Open Televo on
-              your phone to read and reply.
-            </Text>
+            <Text style={{ color: theme.text, fontSize: 18, fontWeight: "700", textAlign: "center" }}>{t("This Secret Chat lives on your phone")}</Text>
+            <Text style={{ color: theme.textSecondary, fontSize: 15, textAlign: "center", lineHeight: 21, maxWidth: 420 }}>{t("Its keys never leave the phone it was started on, so it can't be opened in a browser. Open Televo on your phone to read and reply.")}</Text>
           </View>
         ) : (
           <View style={styles.flex}>
@@ -1307,9 +1320,7 @@ export default function ConversationScreen() {
             }
             ListEmptyComponent={
               <View style={[styles.center, styles.emptyInverted]}>
-                <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                  No messages yet. Say hello.
-                </Text>
+                <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{t("No messages yet. Say hello.")}</Text>
               </View>
             }
             // Virtualization tuning. The defaults render a large window and
@@ -1336,7 +1347,7 @@ export default function ConversationScreen() {
                 const call = row.call;
                 const own = call.callerId === user?.id;
                 const { title, detail, failed } = describeCall(call, user?.id);
-                const time = new Date(call.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                const time = new Date(call.startedAt).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
                 return (
                   <Pressable
                     onPress={() => (canCall && !call.group ? handleCall(Platform.OS === "web" ? "audio" : call.kind) : undefined)}
@@ -1430,7 +1441,7 @@ export default function ConversationScreen() {
             <View style={[styles.replyAccent, { backgroundColor: theme.accent }]} />
             <View style={styles.replyTextBlock}>
               <Text style={[styles.replyLabel, { color: theme.accent }]}>
-                {editTarget ? "Editing message" : "Reply"}
+                {editTarget ? t("Editing message") : t("Reply")}
               </Text>
               <Text style={[styles.replyPreview, { color: theme.textSecondary }]} numberOfLines={1}>
                 {(() => {
@@ -1457,7 +1468,7 @@ export default function ConversationScreen() {
                 if (editTarget) setDraft("");
               }}
               accessibilityRole="button"
-              accessibilityLabel="Cancel"
+              accessibilityLabel={t("Cancel")}
               hitSlop={10}
             >
               <Ionicons name="close" size={20} color={theme.textSecondary} />
@@ -1477,7 +1488,7 @@ export default function ConversationScreen() {
                 onPress={() => void voice.cancel()}
                 disabled={voiceSending}
                 accessibilityRole="button"
-                accessibilityLabel="Discard voice message"
+                accessibilityLabel={t("Discard voice message")}
                 hitSlop={8}
                 style={styles.attach}
               >
@@ -1501,7 +1512,7 @@ export default function ConversationScreen() {
                 onPress={() => void finishVoice()}
                 disabled={voiceSending}
                 accessibilityRole="button"
-                accessibilityLabel="Send voice message"
+                accessibilityLabel={t("Send voice message")}
                 style={({ pressed }) => [styles.send, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
               >
                 {voiceSending ? (
@@ -1517,7 +1528,7 @@ export default function ConversationScreen() {
             onPress={() => setAttachSheetOpen(true)}
             disabled={attaching || composerDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Attach"
+            accessibilityLabel={t("Attach")}
             accessibilityState={{ disabled: attaching }}
             hitSlop={8}
             style={styles.attach}
@@ -1537,10 +1548,10 @@ export default function ConversationScreen() {
             }}
             placeholder={
               conversation?.otherIsDeleted
-                ? "This account has been deleted"
+                ? t("This account has been deleted")
                 : composerDisabled
-                  ? "You blocked this person"
-                  : "Message"
+                  ? t("You blocked this person")
+                  : t("Message")
             }
             placeholderTextColor={theme.textSecondary}
             style={[
@@ -1548,13 +1559,13 @@ export default function ConversationScreen() {
               { backgroundColor: theme.surfaceElevated, color: theme.text },
             ]}
             multiline
-            accessibilityLabel="Message text"
+            accessibilityLabel={t("Message text")}
           />
           {!draft.trim() && !composerDisabled && !isAssistantChat ? (
             <Pressable
               onPress={() => void startVoice()}
               accessibilityRole="button"
-              accessibilityLabel="Record voice message"
+              accessibilityLabel={t("Record voice message")}
               style={({ pressed }) => [
                 styles.send,
                 { backgroundColor: theme.surfaceElevated, opacity: pressed ? 0.8 : 1 },
@@ -1567,7 +1578,7 @@ export default function ConversationScreen() {
             onPress={handleSend}
             disabled={!draft.trim() || sending || composerDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Send message"
+            accessibilityLabel={t("Send message")}
             accessibilityState={{ disabled: !draft.trim() || sending }}
             style={({ pressed }) => [
               styles.send,
@@ -1626,13 +1637,13 @@ export default function ConversationScreen() {
         options={[
           {
             key: "photo",
-            label: "Photo or video",
+            label: t("Photo or video"),
             icon: "image-outline",
             onPress: () => void handleAttachImage(),
           },
           {
             key: "document",
-            label: "Document",
+            label: t("Document"),
             icon: "document-text-outline",
             onPress: () => void handleAttachDocument(),
           },
@@ -1649,7 +1660,7 @@ export default function ConversationScreen() {
       <ActionSheet
         visible={selfDestructSheetOpen}
         onClose={() => setSelfDestructSheetOpen(false)}
-        title="Messages you send will disappear for both people after this long"
+        title={t("Messages you send will disappear for both people after this long")}
         options={buildSelfDestructOptions()}
       />
     </SafeAreaView>

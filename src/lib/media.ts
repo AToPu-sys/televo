@@ -1,6 +1,8 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import { MissingSessionKeyError } from "../hooks/useE2ee";
+import { compressChatImage } from "./compress";
+import { RESUMABLE_THRESHOLD, uploadResumable } from "./resumableUpload";
 import { supabase } from "./supabase";
 import { randomUUID } from "./uuid";
 
@@ -52,6 +54,20 @@ function contentTypeFor(extension: string) {
   }
 }
 
+/** One upload for both kinds of file: small ones in a single request, big ones
+ * in resumable pieces that pick up again after the connection drops. */
+async function putChatFile(path: string, payload: ArrayBuffer, contentType: string) {
+  if (payload.byteLength > RESUMABLE_THRESHOLD) {
+    await uploadResumable("chat-media", path, payload, contentType);
+    return;
+  }
+  const { error } = await supabase.storage.from("chat-media").upload(path, payload, {
+    contentType,
+    upsert: false,
+  });
+  if (error) throw error;
+}
+
 /** Uploads a picked image to a conversation and returns its storage path.
  *
  * `encryptor` is supplied for Secret Chats: the bytes are encrypted with the
@@ -63,9 +79,12 @@ export async function uploadChatMedia(
   localUri: string,
   encryptor?: (data: Uint8Array) => Promise<{ ciphertext: Uint8Array; nonce: string } | null>
 ) {
-  const extension = extensionFor(localUri, "jpg");
+  // Photos are shrunk first (src/lib/compress.ts); videos were already
+  // re-encoded by the picker.
+  const sourceUri = await compressChatImage(localUri, extensionFor(localUri, "jpg"));
+  const extension = extensionFor(sourceUri, "jpg");
   const path = `${conversationId}/${randomUUID()}.${extension}`;
-  const buffer = await readAsArrayBuffer(localUri);
+  const buffer = await readAsArrayBuffer(sourceUri);
 
   // Supabase's storage client wants an ArrayBuffer/Blob. Passing a bare
   // Uint8Array (which the encryption path produces) can upload as empty, so
@@ -83,12 +102,7 @@ export async function uploadChatMedia(
     nonce = encrypted.nonce;
   }
 
-  const { error } = await supabase.storage.from("chat-media").upload(path, payload, {
-    contentType: encryptor ? "application/octet-stream" : contentTypeFor(extension),
-    upsert: false,
-  });
-
-  if (error) throw error;
+  await putChatFile(path, payload, encryptor ? "application/octet-stream" : contentTypeFor(extension));
   // The nonce is needed to decrypt and is not secret, so it rides along in
   // the stored path reference.
   return nonce ? `${path}#${nonce}` : path;
@@ -122,12 +136,7 @@ export async function uploadChatDocument(
     nonce = encrypted.nonce;
   }
 
-  const { error } = await supabase.storage.from("chat-media").upload(path, payload, {
-    contentType: "application/octet-stream",
-    upsert: false,
-  });
-
-  if (error) throw error;
+  await putChatFile(path, payload, "application/octet-stream");
   return nonce ? `${path}#${nonce}` : path;
 }
 

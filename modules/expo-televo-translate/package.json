@@ -1,0 +1,1 @@
+{ "name": "expo-televo-translate", "version": "1.0.0", "description": "Shows the system translation sheet for a piece of text", "main": "src/index.ts", "author": "Televo", "license": "UNLICENSED" }

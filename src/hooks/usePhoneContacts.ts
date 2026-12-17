@@ -4,7 +4,7 @@ import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useState } from "react";
 import { Platform } from "react-native";
 
-import { normalizePhone } from "../lib/phone";
+import { countryOfPhone, phoneCandidates } from "../lib/phone";
 import { supabase } from "../lib/supabase";
 
 /** A phone-book contact, as shown in the Contacts tab. */
@@ -21,7 +21,7 @@ type Match = { id: string; username: string; display_name: string; avatar_url: s
 // The server allows a few matching runs a day (083); the phone book itself
 // is read on the device every time, only the matching is cached.
 const MATCH_TTL_MS = 6 * 60 * 60 * 1000;
-const cacheKey = (userId: string) => `televo.contact-matches.${userId}`;
+const cacheKey = (userId: string) => `televo.contact-matches.v2.${userId}`;
 
 async function sha256Hex(value: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
@@ -45,12 +45,15 @@ export function usePhoneContacts(userId: string | undefined) {
     try {
       const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
 
+      // Numbers saved without a country code are read as the owner's country.
+      const { data: ownPhone } = await supabase.rpc("get_my_phone");
+      const country = countryOfPhone(ownPhone);
+
       // One entry per person, keeping every number for matching.
       const people: { key: string; name: string; phones: string[] }[] = [];
       for (const c of data) {
         const phones = (c.phoneNumbers ?? [])
-          .map((p) => (p.number ? normalizePhone(p.number) : null))
-          .filter((p): p is string => !!p);
+          .flatMap((p) => (p.number ? phoneCandidates(p.number, country) : []));
         if (!phones.length) continue;
         people.push({ key: c.id ?? `${c.name}-${phones[0]}`, name: c.name || phones[0], phones: [...new Set(phones)] });
       }

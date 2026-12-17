@@ -8,23 +8,25 @@ import { useAuth } from "../src/hooks/useAuth";
 import { useBlockedUsers } from "../src/hooks/useBlockedUsers";
 import { useTheme } from "../src/hooks/useTheme";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 export default function BlockedUsersScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
   const { blocked, loading, unblock } = useBlockedUsers(user?.id);
 
   function handleUnblock(id: string, name: string) {
-    Alert.alert(`Unblock ${name}?`, "They'll be able to message and call you again.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Unblock {name}?", { name }), t("They'll be able to message and call you again."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Unblock",
+        text: t("Unblock"),
         onPress: () => {
           unblock(id).catch((caught: unknown) => {
             Alert.alert(
-              "Couldn't unblock",
-              caught instanceof Error ? caught.message : "Please try again."
+              t("Couldn't unblock"),
+              caught instanceof Error ? caught.message : t("Please try again.")
             );
           });
         },
@@ -38,12 +40,12 @@ export default function BlockedUsersScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t("Back")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Blocked Users</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Blocked Users")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -59,9 +61,7 @@ export default function BlockedUsersScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="ban-outline" size={48} color={theme.textSecondary} />
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                No blocked users.
-              </Text>
+              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{t("No blocked users.")}</Text>
             </View>
           }
           contentContainerStyle={blocked.length === 0 ? styles.flex : undefined}
@@ -79,9 +79,9 @@ export default function BlockedUsersScreen() {
               <Pressable
                 onPress={() => handleUnblock(item.id, item.displayName)}
                 accessibilityRole="button"
-                accessibilityLabel={`Unblock ${item.displayName}`}
+                accessibilityLabel={t("Unblock {displayName}", { displayName: item.displayName })}
               >
-                <Text style={[styles.unblockText, { color: theme.accent }]}>Unblock</Text>
+                <Text style={[styles.unblockText, { color: theme.accent }]}>{t("Unblock")}</Text>
               </Pressable>
             </View>
           )}

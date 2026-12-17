@@ -2,7 +2,7 @@ import * as Contacts from "expo-contacts";
 import * as Crypto from "expo-crypto";
 import { useCallback, useState } from "react";
 
-import { normalizePhone } from "../lib/phone";
+import { countryOfPhone, phoneCandidates } from "../lib/phone";
 import { supabase } from "../lib/supabase";
 
 export type DiscoveredFriend = {
@@ -41,12 +41,14 @@ export function useContactDiscovery(userId: string | undefined) {
       // Hash every number in the address book, keeping a map back to the
       // contact's name so a match can be labeled "in your contacts as X".
       const hashToContactName = new Map<string, string>();
+      const { data: ownPhone } = await supabase.rpc("get_my_phone");
+      const country = countryOfPhone(ownPhone);
       for (const contact of contacts) {
         for (const phoneEntry of contact.phoneNumbers ?? []) {
           if (!phoneEntry.number) continue;
-          const normalized = normalizePhone(phoneEntry.number);
-          if (!normalized) continue;
-          hashToContactName.set(await sha256Hex(normalized), contact.name ?? "Contact");
+          for (const phone of phoneCandidates(phoneEntry.number, country)) {
+            hashToContactName.set(await sha256Hex(phone), contact.name ?? "Contact");
+          }
         }
       }
 

@@ -20,13 +20,16 @@ import {
   reportOutgoingGroupCall,
 } from "expo-callkit";
 
-import { SfuConnection, groupCallsAvailable, type RemoteParticipant } from "../lib/groupCall/sfu";
+import { MESH_MAX, MeshConnection } from "../lib/groupCall/mesh";
+import { SFU_URL, SfuConnection, groupCallsAvailable, type RemoteParticipant, type SfuEvents } from "../lib/groupCall/sfu";
 import { supabase } from "../lib/supabase";
 import { subscribeUserEvents, onUserChannelResync, type GroupCallState } from "../lib/userChannel";
+import { resetAudioRoute, setSpeakerphoneOn } from "expo-speaker-toggle";
 import { useAuth } from "./useAuth";
 import { useCallManager } from "./useCallManager";
+import { t, useLanguage } from "../lib/i18n";
 
-export const GROUP_CALL_MAX = 5;
+export const GROUP_CALL_MAX = SFU_URL ? 5 : MESH_MAX;
 
 export type GroupCallPhase = "idle" | "incoming" | "connecting" | "active";
 
@@ -49,6 +52,9 @@ type GroupCallValue = {
   endForEveryone: () => Promise<void>;
   toggleMute: () => void;
   toggleCamera: () => void;
+  /** Sound through the loudspeaker (on by default in a group call) or the earpiece. */
+  speakerOn: boolean;
+  toggleSpeaker: () => void;
 };
 
 const GroupCallContext = createContext<GroupCallValue | undefined>(undefined);
@@ -67,10 +73,10 @@ const RING_MS = 60_000;
 /** What the system call screen shows: the people already in the call. */
 async function callTitle(state: GroupCallState, me: string): Promise<string> {
   const ids = state.members.filter((m) => m.user_id !== me && m.status === "joined").map((m) => m.user_id);
-  if (ids.length === 0) return "Group call";
+  if (ids.length === 0) return t("Group call");
   const { data } = await supabase.from("profiles").select("id, display_name").in("id", ids.slice(0, 3));
   const names = ((data ?? []) as { display_name: string }[]).map((p) => p.display_name.split(" ")[0]).filter(Boolean);
-  if (names.length === 0) return "Group call";
+  if (names.length === 0) return t("Group call");
   const more = ids.length - names.length;
   return more > 0 ? `${names.join(", ")} +${more}` : names.join(", ");
 }
@@ -78,6 +84,7 @@ async function callTitle(state: GroupCallState, me: string): Promise<string> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function GroupCallProvider({ children }: { children: ReactNode }) {
+  useLanguage();
   const { user } = useAuth();
   const userId = user?.id;
   const oneToOne = useCallManager();
@@ -86,7 +93,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
-  const connectionRef = useRef<SfuConnection | null>(null);
+  const connectionRef = useRef<SfuConnection | MeshConnection | null>(null);
   /** The call a connection is being opened for (the hand-off can take a moment). */
   const startingRef = useRef<string | null>(null);
   const [, setTick] = useState(0);
@@ -109,6 +116,41 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     c?.close(reason);
     setConnected(false);
     setRemotes([]);
+  }, []);
+
+  // Sound route. A group call is held out in the open, not at the ear, so it
+  // starts on the loudspeaker; before this the phone stayed on the earpiece,
+  // which at arm's length sounds like no audio at all. The system and the
+  // microphone reset the route a few times while a call starts, so it is set
+  // again shortly after the call connects.
+  const [speakerOn, setSpeakerOn] = useState(true);
+  const speakerRef = useRef(true);
+  speakerRef.current = speakerOn;
+  useEffect(() => {
+    if (!connected) return;
+    setSpeakerphoneOn(speakerRef.current);
+    // Automatic requests only: while the system call screen owns the audio
+    // session the native side acts on one only if the sound is still on the
+    // earpiece, so this cannot rebuild a route that is already right.
+    const timer = setTimeout(() => setSpeakerphoneOn(speakerRef.current), 2000);
+    return () => clearTimeout(timer);
+  }, [connected]);
+  // Reset the route only when a group call has just ended, and never while a
+  // 1:1 call is using it.
+  const previousPhaseRef = useRef(phase);
+  useEffect(() => {
+    const was = previousPhaseRef.current;
+    previousPhaseRef.current = phase;
+    if (phase !== "idle" || was === "idle") return;
+    setSpeakerOn(true);
+    const oneToOnePhase = oneToOnePhaseRef.current;
+    if (oneToOnePhase === "idle" || oneToOnePhase === "ended") resetAudioRoute();
+  }, [phase]);
+  const toggleSpeaker = useCallback(() => {
+    const next = !speakerRef.current;
+    speakerRef.current = next;
+    setSpeakerphoneOn(next, true);
+    setSpeakerOn(next);
   }, []);
 
   // Every change arrives as the whole state of the call.
@@ -190,7 +232,9 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       if (startingRef.current === state.id) startingRef.current = null;
       // Left (or the call ended) while the hand-off was under way.
       if (!token || leftRef.current.has(state.id) || callIdRef.current !== state.id || connectionRef.current) return;
-      const connection = new SfuConnection(call.id, token, video, {
+      // Through the router when one is configured, otherwise phone to phone.
+      let connection: SfuConnection | MeshConnection;
+      const events: SfuEvents = {
         onParticipants: (list) => setRemotes(list),
         onConnected: () => setConnected(true),
         onClosed: (reason) => {
@@ -199,19 +243,24 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
             setConnected(false);
             setRemotes([]);
             if (reason !== "left" && reason !== "the call ended") {
-              Alert.alert("Group call", "Lost the connection to the call.");
+              Alert.alert(t("Group call"), t("Lost the connection to the call."));
             }
           }
         },
-      });
+      };
+      connection = SFU_URL ? new SfuConnection(call.id, token, video, events) : new MeshConnection(call.id, userId, video, events);
       connectionRef.current = connection;
-      setTick((t) => t + 1);
+      setTick((n) => n + 1);
       try {
         await connection.start();
-        setTick((t) => t + 1);
+        setTick((n) => n + 1);
       } catch (error) {
-        if (connectionRef.current === connection) disconnect("failed");
-        Alert.alert("Group call", error instanceof Error ? error.message : "Could not join the call.");
+        // Only if this connection is still the live one: leaving while it was
+        // still connecting has already closed it, and needs no error.
+        if (connectionRef.current === connection) {
+          disconnect("failed");
+          Alert.alert(t("Group call"), error instanceof Error ? error.message : t("Could not join the call."));
+        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -221,8 +270,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (call?.ended_at) {
       disconnect("the call ended");
-      const t = setTimeout(() => setCall((c) => (c?.ended_at ? null : c)), 1500);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => setCall((c) => (c?.ended_at ? null : c)), 1500);
+      return () => clearTimeout(timer);
     }
   }, [call?.ended_at, disconnect]);
 
@@ -258,7 +307,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       await rpc("join_group_call", { p_group: id });
     } catch (error) {
       setCall(null);
-      Alert.alert("Group call", error instanceof Error ? error.message : "Could not join the call.");
+      Alert.alert(t("Group call"), error instanceof Error ? error.message : t("Could not join the call."));
     }
   }, [ios]);
 
@@ -323,10 +372,10 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     const me = call.members.find((m) => m.user_id === userId);
     const left = RING_MS - (Date.now() - new Date(me?.invited_at ?? Date.now()).getTime());
     const id = call.id;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (callIdRef.current === id && phaseRef.current === "incoming") setCall(null);
     }, Math.max(0, left));
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, call?.id]);
 
@@ -438,9 +487,11 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       endForEveryone,
       toggleMute,
       toggleCamera,
+      speakerOn,
+      toggleSpeaker,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [available, phase, call, remotes, muted, cameraOn, userId, connected]
+    [available, phase, call, remotes, muted, cameraOn, userId, connected, speakerOn]
   );
 
   return <GroupCallContext.Provider value={value}>{children}</GroupCallContext.Provider>;

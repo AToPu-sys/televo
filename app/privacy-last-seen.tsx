@@ -8,8 +8,10 @@ import { useAuth } from "../src/hooks/useAuth";
 import { useTheme } from "../src/hooks/useTheme";
 import { supabase } from "../src/lib/supabase";
 import { radius, spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 export default function PrivacyLastSeenScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -52,12 +54,12 @@ export default function PrivacyLastSeenScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t("Back")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Last Seen & Online</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Last Seen & Online")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -68,16 +70,14 @@ export default function PrivacyLastSeenScreen() {
           <View style={[styles.section, { backgroundColor: theme.surfaceElevated }]}>
             <View style={styles.row}>
               <View style={styles.rowText}>
-                <Text style={[styles.rowLabel, { color: theme.text }]}>Show my Last Seen</Text>
-                <Text style={[styles.rowHint, { color: theme.textSecondary }]}>
-                  If off, you also won't see other people's Last Seen.
-                </Text>
+                <Text style={[styles.rowLabel, { color: theme.text }]}>{t("Show my Last Seen")}</Text>
+                <Text style={[styles.rowHint, { color: theme.textSecondary }]}>{t("If off, you also won't see other people's Last Seen.")}</Text>
               </View>
               <Switch
                 value={showLastSeen}
                 onValueChange={handleToggleLastSeen}
                 trackColor={{ true: theme.accent, false: theme.border }}
-                accessibilityLabel="Show my Last Seen"
+                accessibilityLabel={t("Show my Last Seen")}
               />
             </View>
           </View>
@@ -85,16 +85,14 @@ export default function PrivacyLastSeenScreen() {
           <View style={[styles.section, { backgroundColor: theme.surfaceElevated }]}>
             <View style={styles.row}>
               <View style={styles.rowText}>
-                <Text style={[styles.rowLabel, { color: theme.text }]}>Send Read Receipts</Text>
-                <Text style={[styles.rowHint, { color: theme.textSecondary }]}>
-                  Let people see when you've read their messages.
-                </Text>
+                <Text style={[styles.rowLabel, { color: theme.text }]}>{t("Send Read Receipts")}</Text>
+                <Text style={[styles.rowHint, { color: theme.textSecondary }]}>{t("Let people see when you've read their messages.")}</Text>
               </View>
               <Switch
                 value={showReadReceipts}
                 onValueChange={handleToggleReadReceipts}
                 trackColor={{ true: theme.accent, false: theme.border }}
-                accessibilityLabel="Send Read Receipts"
+                accessibilityLabel={t("Send Read Receipts")}
               />
             </View>
           </View>

@@ -11,6 +11,7 @@ import { onUserChannelResync, subscribeUserEvents } from "../lib/userChannel";
 import type { Database } from "../types/database";
 import { useE2ee } from "./useE2ee";
 import { getCurrentConversationId } from "../lib/currentChat";
+import { t } from "../lib/i18n";
 
 type ConversationKind = Database["public"]["Enums"]["conversation_kind"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
@@ -39,6 +40,8 @@ export type ChatSummary = {
    * list and not be able to tell which chats were even encrypted in the
    * first place. */
   isEncrypted: boolean;
+  /** When this person pinned the chat to the top of their list, if they did. */
+  pinnedAt: string | null;
 };
 
 /**
@@ -119,12 +122,14 @@ export function useChats(userId: string | undefined) {
         `
         conversation_id,
         last_read_at,
+        pinned_at,
         conversations!inner (
           id,
           kind,
           title,
           updated_at,
           is_encrypted,
+          is_saved,
           conversation_participants ( user_id, last_read_at )
         )
       `
@@ -304,9 +309,11 @@ export function useChats(userId: string | undefined) {
         id: conversation.id,
         kind: conversation.kind,
         title:
-          conversation.kind === "group"
-            ? conversation.title ?? "Group"
-            : otherProfile?.display_name ?? "Unknown",
+          conversation.is_saved
+            ? t("Saved messages")
+            : conversation.kind === "group"
+            ? conversation.title ?? t("Group")
+            : otherProfile?.display_name ?? t("Unknown"),
         avatarUrl: conversation.kind === "group" ? null : otherProfile?.avatar_url ?? null,
         lastMessage,
         lastMessageAt: latest?.created_at ?? conversation.updated_at,
@@ -314,6 +321,7 @@ export function useChats(userId: string | undefined) {
         lastMessageIsOwn,
         lastMessageRead,
         isEncrypted: conversation.is_encrypted,
+        pinnedAt: row.pinned_at,
       };
     });
 
@@ -453,11 +461,33 @@ export function useChats(userId: string | undefined) {
     };
   }, [userId, scheduleReload, decryptForConversation, e2eeReady]);
 
-  return { chats, loading, error, refresh: load };
+  /** Pins or unpins a chat for this person only. Returns an error code
+   * ("pin_limit" when 5 are already pinned) or null. */
+  const setPinned = useCallback(async (conversationId: string, pinned: boolean) => {
+    const pinnedAt = pinned ? new Date().toISOString() : null;
+    const before = chatsRef.current;
+    setChats((current) =>
+      sortByLatest(current.map((chat) => (chat.id === conversationId ? { ...chat, pinnedAt } : chat)))
+    );
+    const { error: rpcError } = await supabase.rpc("set_chat_pinned", {
+      p_conversation: conversationId,
+      p_pinned: pinned,
+    });
+    if (rpcError) {
+      setChats(before);
+      return rpcError.message.includes("pin_limit") ? "pin_limit" : "failed";
+    }
+    return null;
+  }, []);
+
+  return { chats, loading, error, refresh: load, setPinned };
 }
 
 function sortByLatest(chats: ChatSummary[]): ChatSummary[] {
   return [...chats].sort((a, b) => {
+    // Pinned chats first, most recently pinned on top; the rest by latest message.
+    if (!!a.pinnedAt !== !!b.pinnedAt) return a.pinnedAt ? -1 : 1;
+    if (a.pinnedAt && b.pinnedAt) return new Date(b.pinnedAt).getTime() - new Date(a.pinnedAt).getTime();
     const aTime = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
     const bTime = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
     return bTime - aTime;

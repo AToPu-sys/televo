@@ -9,6 +9,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -26,6 +27,7 @@ import { useTheme } from "../src/hooks/useTheme";
 import { uploadGroupAvatar } from "../src/lib/media";
 import { supabase } from "../src/lib/supabase";
 import { spacing } from "../src/theme";
+import { plural, t, useLanguage } from "../src/lib/i18n";
 
 type Member = {
   id: string;
@@ -57,6 +59,7 @@ function describeGroupError(message: string): string {
 }
 
 export default function GroupInfoScreen() {
+  useLanguage();
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const { theme } = useTheme();
   const router = useRouter();
@@ -98,7 +101,7 @@ export default function GroupInfoScreen() {
       : { data: [] };
 
     setGroup({
-      title: conv.title ?? "Group",
+      title: conv.title ?? t("Group"),
       description: conv.description,
       avatarUrl: conv.avatar_url,
       createdBy: conv.created_by,
@@ -126,6 +129,28 @@ export default function GroupInfoScreen() {
 
   const me = members.find((m) => m.id === user?.id);
   const iAmAdmin = !!me?.isAdmin;
+
+  // Invite link (regular groups only): tap to share it, long-press to cancel it.
+  async function shareInviteLink() {
+    const { data: code, error } = await supabase.rpc("create_group_invite", { p_conversation: conversationId });
+    if (error || !code) {
+      Alert.alert(t("Invite link"), t("Couldn't create the invite link."));
+      return;
+    }
+    await Share.share({ message: `https://gettelevo.space/join/${code}` });
+  }
+  function confirmRevokeInviteLink() {
+    Alert.alert(t("Cancel the invite link?"), t("People who have the link will no longer be able to join with it."), [
+      { text: t("Keep it"), style: "cancel" },
+      {
+        text: t("Cancel link"),
+        style: "destructive",
+        onPress: async () => {
+          await supabase.rpc("revoke_group_invite", { p_conversation: conversationId });
+        },
+      },
+    ]);
+  }
   const iAmOwner = !!group && group.createdBy === user?.id;
 
   // Owner first, then admins, then everyone else alphabetically.
@@ -143,7 +168,7 @@ export default function GroupInfoScreen() {
     try {
       const { error } = await action();
       if (error) {
-        Alert.alert("Couldn't do that", describeGroupError(error.message));
+        Alert.alert(t("Couldn't do that"), describeGroupError(error.message));
         return false;
       }
       await load();
@@ -157,7 +182,7 @@ export default function GroupInfoScreen() {
     if (!user?.id || !conversationId) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Photo access needed", "Allow photo access to choose a group photo.");
+      Alert.alert(t("Photo access needed"), t("Allow photo access to choose a group photo."));
       return;
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
@@ -174,7 +199,7 @@ export default function GroupInfoScreen() {
       if (error) throw error;
       await load();
     } catch (caught) {
-      Alert.alert("Upload failed", caught instanceof Error ? describeGroupError(caught.message) : "Try again.");
+      Alert.alert(t("Upload failed"), caught instanceof Error ? describeGroupError(caught.message) : t("Try again."));
     } finally {
       setBusy(false);
     }
@@ -191,7 +216,7 @@ export default function GroupInfoScreen() {
     if (!conversationId) return;
     const title = editTitle.trim();
     if (title.length < 1 || title.length > 64) {
-      Alert.alert("Group name", "The group name must be 1–64 characters.");
+      Alert.alert(t("Group name"), t("The group name must be 1–64 characters."));
       return;
     }
     const ok = await run(() =>
@@ -208,7 +233,7 @@ export default function GroupInfoScreen() {
     if (member.id !== user?.id) {
       options.push({
         key: "view",
-        label: "View profile",
+        label: t("View profile"),
         icon: "person-outline",
         onPress: () =>
           router.push({ pathname: "/user-profile" as never, params: { userId: member.id } }),
@@ -220,7 +245,7 @@ export default function GroupInfoScreen() {
     if (!member.isAdmin) {
       options.push({
         key: "promote",
-        label: "Make admin",
+        label: t("Make admin"),
         icon: "shield-outline",
         onPress: () => void run(() => supabase.rpc("set_group_admin", {
           p_conversation: conversationId, p_user: member.id, p_make_admin: true,
@@ -229,7 +254,7 @@ export default function GroupInfoScreen() {
     } else if (iAmOwner) {
       options.push({
         key: "demote",
-        label: "Remove admin rights",
+        label: t("Remove admin rights"),
         icon: "shield-half-outline",
         onPress: () => void run(() => supabase.rpc("set_group_admin", {
           p_conversation: conversationId, p_user: member.id, p_make_admin: false,
@@ -239,14 +264,14 @@ export default function GroupInfoScreen() {
     if (!member.isAdmin || iAmOwner) {
       options.push({
         key: "remove",
-        label: "Remove from group",
+        label: t("Remove from group"),
         icon: "person-remove-outline",
         destructive: true,
         onPress: () =>
-          Alert.alert(`Remove ${member.displayName}?`, "They'll no longer see new messages in this group.", [
-            { text: "Cancel", style: "cancel" },
+          Alert.alert(t("Remove {displayName}?", { displayName: member.displayName }), t("They'll no longer see new messages in this group."), [
+            { text: t("Cancel"), style: "cancel" },
             {
-              text: "Remove",
+              text: t("Remove"),
               style: "destructive",
               onPress: () => void run(() => supabase.rpc("remove_group_member", {
                 p_conversation: conversationId, p_user: member.id,
@@ -260,17 +285,17 @@ export default function GroupInfoScreen() {
 
   function leaveGroup() {
     if (!conversationId) return;
-    Alert.alert("Leave group?", "You'll stop receiving messages from this group.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Leave group?"), t("You'll stop receiving messages from this group."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Leave",
+        text: t("Leave"),
         style: "destructive",
         onPress: async () => {
           setBusy(true);
           const { error } = await supabase.rpc("leave_group", { p_conversation: conversationId });
           setBusy(false);
           if (error) {
-            Alert.alert("Couldn't leave", describeGroupError(error.message));
+            Alert.alert(t("Couldn't leave"), describeGroupError(error.message));
             return;
           }
           router.dismissAll();
@@ -282,17 +307,17 @@ export default function GroupInfoScreen() {
 
   function deleteGroup() {
     if (!conversationId) return;
-    Alert.alert("Delete group?", "The group and all its messages will be deleted for everyone. This can't be undone.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Delete group?"), t("The group and all its messages will be deleted for everyone. This can't be undone."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("Delete"),
         style: "destructive",
         onPress: async () => {
           setBusy(true);
           const { error } = await supabase.from("conversations").delete().eq("id", conversationId);
           setBusy(false);
           if (error) {
-            Alert.alert("Couldn't delete", describeGroupError(error.message));
+            Alert.alert(t("Couldn't delete"), describeGroupError(error.message));
             return;
           }
           router.dismissAll();
@@ -328,11 +353,11 @@ export default function GroupInfoScreen() {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+          <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("Close")}>
             <Ionicons name="close" size={26} color={theme.accent} />
           </Pressable>
         </View>
-        <Text style={[styles.empty, { color: theme.textSecondary }]}>You're no longer in this group.</Text>
+        <Text style={[styles.empty, { color: theme.textSecondary }]}>{t("You're no longer in this group.")}</Text>
       </SafeAreaView>
     );
   }
@@ -340,17 +365,17 @@ export default function GroupInfoScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable onPress={() => (editing ? setEditing(false) : router.back())} hitSlop={12} accessibilityRole="button" accessibilityLabel={editing ? "Cancel editing" : "Close"}>
+        <Pressable onPress={() => (editing ? setEditing(false) : router.back())} hitSlop={12} accessibilityRole="button" accessibilityLabel={editing ? t("Cancel editing") : t("Close")}>
           {editing ? (
-            <Text style={[styles.headerAction, { color: theme.accent }]}>Cancel</Text>
+            <Text style={[styles.headerAction, { color: theme.accent }]}>{t("Cancel")}</Text>
           ) : (
             <Ionicons name="close" size={26} color={theme.accent} />
           )}
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Group info</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Group info")}</Text>
         {iAmAdmin ? (
           <Pressable onPress={editing ? saveEdits : startEditing} hitSlop={12} accessibilityRole="button" disabled={busy}>
-            <Text style={[styles.headerAction, { color: theme.accent }]}>{editing ? "Save" : "Edit"}</Text>
+            <Text style={[styles.headerAction, { color: theme.accent }]}>{editing ? t("Save") : t("Edit")}</Text>
           </Pressable>
         ) : (
           <View style={styles.headerSpacer} />
@@ -359,13 +384,13 @@ export default function GroupInfoScreen() {
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.identity}>
-          <Pressable onPress={iAmAdmin ? handleChangePhoto : undefined} disabled={!iAmAdmin || busy} accessibilityRole={iAmAdmin ? "button" : undefined} accessibilityLabel="Change group photo">
+          <Pressable onPress={iAmAdmin ? handleChangePhoto : undefined} disabled={!iAmAdmin || busy} accessibilityRole={iAmAdmin ? "button" : undefined} accessibilityLabel={t("Change group photo")}>
             <Avatar name={group.title} uri={group.avatarUrl} size={96} />
           </Pressable>
           {iAmAdmin ? (
             <View style={styles.photoActions}>
               <Pressable onPress={handleChangePhoto} disabled={busy} accessibilityRole="button">
-                <Text style={[styles.link, { color: theme.accent }]}>{group.avatarUrl ? "Change photo" : "Set photo"}</Text>
+                <Text style={[styles.link, { color: theme.accent }]}>{group.avatarUrl ? t("Change photo") : t("Set photo")}</Text>
               </Pressable>
               {group.avatarUrl ? (
                 <Pressable
@@ -373,7 +398,7 @@ export default function GroupInfoScreen() {
                   disabled={busy}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.link, { color: theme.danger }]}>Remove</Text>
+                  <Text style={[styles.link, { color: theme.danger }]}>{t("Remove")}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -381,13 +406,13 @@ export default function GroupInfoScreen() {
 
           {editing ? (
             <View style={styles.editFields}>
-              <TextField label="Group name" value={editTitle} onChangeText={setEditTitle} maxLength={64} />
+              <TextField label={t("Group name")} value={editTitle} onChangeText={setEditTitle} maxLength={64} />
               <TextField
-                label="Description"
+                label={t("Description")}
                 value={editDescription}
                 onChangeText={setEditDescription}
-                placeholder="What's this group about?"
-                hint="Optional. Everyone in the group can see it."
+                placeholder={t("What's this group about?")}
+                hint={t("Optional. Everyone in the group can see it.")}
                 multiline
                 maxLength={255}
               />
@@ -396,8 +421,8 @@ export default function GroupInfoScreen() {
             <>
               <Text style={[styles.title, { color: theme.text }]}>{group.title}</Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                {members.length} {members.length === 1 ? "member" : "members"}
-                {group.isEncrypted ? " · end-to-end encrypted" : ""}
+                {plural(members.length, "member", "members", ["участник", "участника", "участников"])}
+                {group.isEncrypted ? t(" · end-to-end encrypted") : ""}
               </Text>
               {group.description ? (
                 <Text style={[styles.description, { color: theme.text }]}>{group.description}</Text>
@@ -415,7 +440,22 @@ export default function GroupInfoScreen() {
               <View style={[styles.addIcon, { backgroundColor: theme.accent }]}>
                 <Ionicons name="person-add" size={18} color="#FFFFFF" />
               </View>
-              <Text style={[styles.addText, { color: theme.accent }]}>Add members</Text>
+              <Text style={[styles.addText, { color: theme.accent }]}>{t("Add members")}</Text>
+            </Pressable>
+          ) : null}
+          {iAmAdmin && !group.isEncrypted ? (
+            <Pressable
+              onPress={shareInviteLink}
+              onLongPress={confirmRevokeInviteLink}
+              style={styles.memberRow}
+              accessibilityRole="button"
+              accessibilityHint={t("Long-press to cancel the link")}
+              disabled={busy}
+            >
+              <View style={[styles.addIcon, { backgroundColor: theme.accent }]}>
+                <Ionicons name="link" size={18} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.addText, { color: theme.accent }]}>{t("Invite link")}</Text>
             </Pressable>
           ) : null}
           {sortedMembers.map((member) => {
@@ -431,7 +471,7 @@ export default function GroupInfoScreen() {
                 <Avatar name={member.displayName} uri={member.avatarUrl} size={40} />
                 <View style={styles.memberBody}>
                   <Text style={[styles.memberName, { color: theme.text }]} numberOfLines={1}>
-                    {member.id === user?.id ? "You" : member.displayName}
+                    {member.id === user?.id ? t("You") : member.displayName}
                   </Text>
                   {member.username ? (
                     <Text style={[styles.memberSub, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -450,12 +490,12 @@ export default function GroupInfoScreen() {
         <View style={[styles.card, { backgroundColor: theme.surfaceElevated }]}>
           <Pressable onPress={leaveGroup} style={styles.dangerRow} accessibilityRole="button" disabled={busy}>
             <Ionicons name="exit-outline" size={20} color={theme.danger} />
-            <Text style={[styles.dangerText, { color: theme.danger }]}>Leave group</Text>
+            <Text style={[styles.dangerText, { color: theme.danger }]}>{t("Leave group")}</Text>
           </Pressable>
           {iAmOwner ? (
             <Pressable onPress={deleteGroup} style={styles.dangerRow} accessibilityRole="button" disabled={busy}>
               <Ionicons name="trash-outline" size={20} color={theme.danger} />
-              <Text style={[styles.dangerText, { color: theme.danger }]}>Delete group</Text>
+              <Text style={[styles.dangerText, { color: theme.danger }]}>{t("Delete group")}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -492,6 +532,7 @@ function AddMembersModal({
   onAdd: (ids: string[]) => void;
   busy: boolean;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const { user } = useAuth();
   const { contacts, loading } = useContacts(user?.id);
@@ -508,9 +549,9 @@ function AddMembersModal({
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
-            <Text style={[styles.headerAction, { color: theme.accent }]}>Cancel</Text>
+            <Text style={[styles.headerAction, { color: theme.accent }]}>{t("Cancel")}</Text>
           </Pressable>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>Add members</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Add members")}</Text>
           <View style={styles.headerSpacer} />
         </View>
         {loading ? (
@@ -520,9 +561,7 @@ function AddMembersModal({
             data={candidates}
             keyExtractor={(item) => item.id}
             ListEmptyComponent={
-              <Text style={[styles.empty, { color: theme.textSecondary }]}>
-                Everyone you chat with is already in this group.
-              </Text>
+              <Text style={[styles.empty, { color: theme.textSecondary }]}>{t("Everyone you chat with is already in this group.")}</Text>
             }
             renderItem={({ item }) => {
               const isSelected = selected.includes(item.id);
@@ -556,7 +595,7 @@ function AddMembersModal({
         )}
         <View style={styles.modalFooter}>
           <Button
-            title={selected.length ? `Add ${selected.length}` : "Add"}
+            title={selected.length ? t("Add {length}", { length: selected.length }) : t("Add")}
             onPress={() => onAdd(selected)}
             disabled={selected.length === 0}
             loading={busy}

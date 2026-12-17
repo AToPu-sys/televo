@@ -5,11 +5,13 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../hooks/useTheme";
 import { radius, spacing } from "../theme";
+import { t, useLanguage } from "../lib/i18n";
 
 /** An account's Televo ID with tap-to-copy. Support (hello@gettelevo.space)
  * requires this ID to act on a report or an appeal, so it has to be findable
  * before anyone is banned — not only on BanScreen. */
 export function TelevoIdRow({ userId, label = "Televo ID" }: { userId: string; label?: string }) {
+  useLanguage();
   const { theme } = useTheme();
   const [copied, setCopied] = useState(false);
 
@@ -23,7 +25,7 @@ export function TelevoIdRow({ userId, label = "Televo ID" }: { userId: string; l
     <Pressable
       onPress={copy}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${userId}. Tap to copy`}
+      accessibilityLabel={t("{label}: {userId}. Tap to copy", { label, userId })}
       style={[styles.row, { backgroundColor: theme.surfaceElevated }]}
     >
       <View style={styles.text}>

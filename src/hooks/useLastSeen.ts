@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "../lib/supabase";
+import { dateLocale, t } from "../lib/i18n";
 
 const ONLINE_THRESHOLD_MS = 90_000; // matches roughly 1.5x the heartbeat interval
 
@@ -93,22 +94,22 @@ function formatPresence(lastSeenAtIso: string): string {
   const now = Date.now();
 
   if (now - lastSeen < ONLINE_THRESHOLD_MS) {
-    return "online";
+    return t("online");
   }
 
   const date = new Date(lastSeenAtIso);
   const sameDay = date.toDateString() === new Date().toDateString();
-  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = date.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
 
   if (sameDay) {
-    return `last seen today at ${time}`;
+    return t("last seen today at {time}", { time });
   }
 
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) {
-    return `last seen yesterday at ${time}`;
+    return t("last seen yesterday at {time}", { time });
   }
 
-  return `last seen ${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  return t("last seen {date}", { date: date.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }) });
 }

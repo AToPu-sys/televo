@@ -11,10 +11,12 @@ import { supabase } from "../src/lib/supabase";
 import { useTheme } from "../src/hooks/useTheme";
 import type { Database } from "../src/types/database";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 
 export default function ForwardMessageScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -72,8 +74,8 @@ export default function ForwardMessageScreen() {
       router.replace(`/chat/${conversationId}`);
     } catch (caught) {
       Alert.alert(
-        "Couldn't forward",
-        caught instanceof Error ? caught.message : "Please try again."
+        t("Couldn't forward"),
+        caught instanceof Error ? caught.message : t("Please try again.")
       );
     } finally {
       setForwardingTo(null);
@@ -86,12 +88,12 @@ export default function ForwardMessageScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Cancel"
+          accessibilityLabel={t("Cancel")}
           hitSlop={12}
         >
           <Ionicons name="close" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Forward to</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Forward to")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -108,7 +110,7 @@ export default function ForwardMessageScreen() {
             <Pressable
               onPress={() => handleForwardTo(item.id)}
               accessibilityRole="button"
-              accessibilityLabel={`Forward to ${item.title}`}
+              accessibilityLabel={t("Forward to {title}", { title: item.title })}
               style={({ pressed }) => [
                 styles.row,
                 { backgroundColor: pressed ? theme.surfaceElevated : "transparent" },

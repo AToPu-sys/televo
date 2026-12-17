@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../hooks/useTheme";
 import { useToast, type ToastKind } from "../hooks/useToast";
 import { radius, spacing } from "../theme";
+import { t, useLanguage } from "../lib/i18n";
 
 const ICON: Record<ToastKind, keyof typeof Ionicons.glyphMap> = {
   success: "checkmark-circle",
@@ -18,6 +19,7 @@ const ICON: Record<ToastKind, keyof typeof Ionicons.glyphMap> = {
  * costs nothing to render and cannot stutter when it shows up during the
  * busy moment that produced it (a send failing, decryption running). */
 export function ToastHost() {
+  useLanguage();
   const { toast, dismiss } = useToast();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -70,7 +72,7 @@ export function ToastHost() {
             onPress={() => dismiss(toast.id)}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss"
+            accessibilityLabel={t("Dismiss")}
           >
             <Ionicons name="close" size={18} color={theme.textSecondary} />
           </Pressable>

@@ -11,8 +11,10 @@ import { useContactDiscovery, type DiscoveredFriend } from "../src/hooks/useCont
 import { findOrCreateDirectChat } from "../src/hooks/useContacts";
 import { useTheme } from "../src/hooks/useTheme";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 export default function FindFriendsScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
@@ -33,8 +35,8 @@ export default function FindFriendsScreen() {
       router.replace(`/chat/${conversationId}`);
     } catch (caught) {
       Alert.alert(
-        "Couldn't open chat",
-        caught instanceof Error ? caught.message : "Please try again."
+        t("Couldn't open chat"),
+        caught instanceof Error ? caught.message : t("Please try again.")
       );
     } finally {
       setStartingWith(null);
@@ -47,36 +49,32 @@ export default function FindFriendsScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t("Back")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Find friends</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Find friends")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
       {status === "loading" || status === "idle" ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={theme.accent} />
-          <Text style={[styles.centerText, { color: theme.textSecondary }]}>
-            Checking your contacts…
-          </Text>
+          <Text style={[styles.centerText, { color: theme.textSecondary }]}>{t("Checking your contacts…")}</Text>
         </View>
       ) : status === "denied" ? (
         <View style={styles.center}>
           <Ionicons name="people-outline" size={56} color={theme.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>Contacts access needed</Text>
-          <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-            Allow contacts access to find people you know who are already on Televo.
-          </Text>
-          <Button title="Try again" onPress={scan} style={styles.retryButton} />
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>{t("Contacts access needed")}</Text>
+          <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>{t("Allow contacts access to find people you know who are already on Televo.")}</Text>
+          <Button title={t("Try again")} onPress={scan} style={styles.retryButton} />
         </View>
       ) : status === "error" ? (
         <View style={styles.center}>
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>Something went wrong</Text>
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>{t("Something went wrong")}</Text>
           <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>{error}</Text>
-          <Button title="Try again" onPress={scan} style={styles.retryButton} />
+          <Button title={t("Try again")} onPress={scan} style={styles.retryButton} />
         </View>
       ) : (
         <FlatList
@@ -88,18 +86,15 @@ export default function FindFriendsScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="people-outline" size={56} color={theme.textSecondary} />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No matches yet</Text>
-              <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-                None of your contacts have added a phone number to Televo yet. When they do,
-                they'll show up here.
-              </Text>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>{t("No matches yet")}</Text>
+              <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>{t("None of your contacts have added a phone number to Televo yet. When they do, they'll show up here.")}</Text>
             </View>
           }
           contentContainerStyle={matches.length === 0 ? styles.flex : undefined}
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Message ${item.displayName}`}
+              accessibilityLabel={t("Message {displayName}", { displayName: item.displayName })}
               onPress={() => handleMessage(item)}
               style={({ pressed }) => [
                 styles.row,
@@ -111,9 +106,7 @@ export default function FindFriendsScreen() {
                 <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                   {item.displayName}
                 </Text>
-                <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
-                  In your contacts as "{item.contactName}"
-                </Text>
+                <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>{t("In your contacts as \"{contactName}\"", { contactName: item.contactName })}</Text>
               </View>
               {startingWith === item.id ? (
                 <ActivityIndicator color={theme.accent} />

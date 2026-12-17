@@ -33,6 +33,7 @@ function decodeSvgDataUri(uri: string): string {
 }
 import { radius, spacing } from "../src/theme";
 import { useAuth, verifyCurrentPassword } from "../src/hooks/useAuth";
+import { t, useLanguage } from "../src/lib/i18n";
 
 type Factor = { id: string; friendly_name: string | null; status: string };
 
@@ -43,6 +44,7 @@ type Factor = { id: string; friendly_name: string | null; status: string };
  * with a real, server-verified standard rather than a bespoke password field.
  */
 export default function TwoFactorScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -88,8 +90,8 @@ export default function TwoFactorScreen() {
       setSecret(data.totp.secret);
     } catch (caught) {
       Alert.alert(
-        "Couldn't start setup",
-        caught instanceof Error ? caught.message : "Please try again."
+        t("Couldn't start setup"),
+        caught instanceof Error ? caught.message : t("Please try again.")
       );
       setEnrolling(false);
     }
@@ -118,9 +120,9 @@ export default function TwoFactorScreen() {
       setFactorId(null);
       setCode("");
       await loadFactors();
-      Alert.alert("Two-Step Verification enabled", "You'll need a code from your authenticator app to sign in from now on.");
+      Alert.alert(t("Two-Step Verification enabled"), t("You'll need a code from your authenticator app to sign in from now on."));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "That code didn't work.");
+      setError(caught instanceof Error ? caught.message : t("That code didn't work."));
     } finally {
       setVerifying(false);
     }
@@ -129,11 +131,11 @@ export default function TwoFactorScreen() {
   function promptForPassword(): Promise<string | null> {
     return new Promise((resolve) => {
       Alert.prompt(
-        "Confirm your password",
-        "Enter your account password to turn off Two-Step Verification.",
+        t("Confirm your password"),
+        t("Enter your account password to turn off Two-Step Verification."),
         [
-          { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
-          { text: "Confirm", onPress: (value?: string) => resolve(value ?? null) },
+          { text: t("Cancel"), style: "cancel", onPress: () => resolve(null) },
+          { text: t("Confirm"), onPress: (value?: string) => resolve(value ?? null) },
         ],
         "secure-text"
       );
@@ -142,12 +144,12 @@ export default function TwoFactorScreen() {
 
   async function handleRemove(id: string) {
     Alert.alert(
-      "Turn off Two-Step Verification?",
-      "Your account will only require your password to sign in.",
+      t("Turn off Two-Step Verification?"),
+      t("Your account will only require your password to sign in."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Turn off",
+          text: t("Turn off"),
           style: "destructive",
           onPress: async () => {
             // Face ID / passcode first, as a quick local check — but it is
@@ -170,7 +172,7 @@ export default function TwoFactorScreen() {
             }
 
             if (!user?.email) {
-              Alert.alert("Couldn't verify", "No account email on file.");
+              Alert.alert(t("Couldn't verify"), t("No account email on file."));
               return;
             }
             const password = await promptForPassword();
@@ -178,13 +180,13 @@ export default function TwoFactorScreen() {
 
             const verified = await verifyCurrentPassword(user.email, password);
             if (!verified) {
-              Alert.alert("Wrong password", "That password isn't correct — Two-Step Verification was not changed.");
+              Alert.alert(t("Wrong password"), t("That password isn't correct — Two-Step Verification was not changed."));
               return;
             }
 
             const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId: id });
             if (unenrollError) {
-              Alert.alert("Couldn't remove it", unenrollError.message);
+              Alert.alert(t("Couldn't remove it"), unenrollError.message);
               return;
             }
             await loadFactors();
@@ -202,12 +204,12 @@ export default function TwoFactorScreen() {
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t("Back")}
           hitSlop={12}
         >
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Two-Step Verification</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Two-Step Verification")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -217,12 +219,10 @@ export default function TwoFactorScreen() {
         ) : activeFactor ? (
           <View style={styles.center}>
             <Ionicons name="shield-checkmark" size={56} color={theme.online} />
-            <Text style={[styles.statusTitle, { color: theme.text }]}>Enabled</Text>
-            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>
-              Signing in requires a code from your authenticator app, in addition to your password.
-            </Text>
+            <Text style={[styles.statusTitle, { color: theme.text }]}>{t("Enabled")}</Text>
+            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>{t("Signing in requires a code from your authenticator app, in addition to your password.")}</Text>
             <Button
-              title="Turn off"
+              title={t("Turn off")}
               variant="secondary"
               onPress={() => handleRemove(activeFactor.id)}
               style={styles.actionButton}
@@ -230,22 +230,18 @@ export default function TwoFactorScreen() {
           </View>
         ) : enrolling && qrUri ? (
           <View style={styles.center}>
-            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>
-              Scan this code with Google Authenticator, Authy, or any TOTP app.
-            </Text>
+            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>{t("Scan this code with Google Authenticator, Authy, or any TOTP app.")}</Text>
             {/* Supabase returns the QR as an SVG document in a data: URI.
                 React Native's <Image> cannot rasterise SVG at all — it fails
                 with "Error generating QR code", which is what made setup
                 impossible to complete. SvgXml renders the markup directly. */}
             <SvgXml xml={decodeSvgDataUri(qrUri)} width={220} height={220} />
             {secret ? (
-              <Text style={[styles.secret, { color: theme.textSecondary }]} selectable>
-                Can't scan? Enter manually: {secret}
-              </Text>
+              <Text style={[styles.secret, { color: theme.textSecondary }]} selectable>{t("Can't scan? Enter manually: {secret}", { secret })}</Text>
             ) : null}
 
             <TextField
-              label="6-digit code"
+              label={t("6-digit code")}
               value={code}
               onChangeText={setCode}
               keyboardType="number-pad"
@@ -253,7 +249,7 @@ export default function TwoFactorScreen() {
               error={error}
             />
             <Button
-              title="Verify and enable"
+              title={t("Verify and enable")}
               onPress={handleVerify}
               loading={verifying}
               style={styles.actionButton}
@@ -262,13 +258,10 @@ export default function TwoFactorScreen() {
         ) : (
           <View style={styles.center}>
             <Ionicons name="shield-outline" size={56} color={theme.textSecondary} />
-            <Text style={[styles.statusTitle, { color: theme.text }]}>Not enabled</Text>
-            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>
-              Add an authenticator app code as a second step when signing in, on top of your
-              password.
-            </Text>
+            <Text style={[styles.statusTitle, { color: theme.text }]}>{t("Not enabled")}</Text>
+            <Text style={[styles.statusBody, { color: theme.textSecondary }]}>{t("Add an authenticator app code as a second step when signing in, on top of your password.")}</Text>
             <Button
-              title="Set up Two-Step Verification"
+              title={t("Set up Two-Step Verification")}
               onPress={handleStartEnroll}
               loading={enrolling}
               style={styles.actionButton}

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import { t, useLanguage } from "../lib/i18n";
 
 /**
  * Shared pieces of the call screen's chrome, styled to match the native
@@ -11,10 +12,11 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-nat
 
 /** "Encrypted" capsule — calls are DTLS-SRTP encrypted in transit. */
 export function EncryptedPill({ onVideo }: { onVideo: boolean }) {
+  useLanguage();
   return (
     <View style={[styles.pill, { backgroundColor: onVideo ? "rgba(255,255,255,0.16)" : "rgba(127,127,127,0.16)" }]}>
       <Ionicons name="lock-closed" size={11} color={onVideo ? "rgba(255,255,255,0.9)" : "#8A9AA9"} />
-      <Text style={[styles.pillText, { color: onVideo ? "rgba(255,255,255,0.9)" : "#8A9AA9" }]}>Encrypted</Text>
+      <Text style={[styles.pillText, { color: onVideo ? "rgba(255,255,255,0.9)" : "#8A9AA9" }]}>{t("Encrypted")}</Text>
     </View>
   );
 }

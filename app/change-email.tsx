@@ -17,6 +17,7 @@ import { TextField } from "../src/components/TextField";
 import { useAuth, verifyCurrentPassword } from "../src/hooks/useAuth";
 import { useTheme } from "../src/hooks/useTheme";
 import { radius, spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 /** Supabase's "Secure email change" setting, if enabled on the project, would
  * additionally confirm from the OLD address before the change takes effect —
@@ -29,6 +30,7 @@ import { radius, spacing } from "../src/theme";
  * useAuth.tsx. Confirmation links still land back here as `televo://`
  * callbacks that useAuthDeepLinks (app/_layout.tsx) already handles. */
 export default function ChangeEmailScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user, changeEmail } = useAuth();
@@ -43,15 +45,15 @@ export default function ChangeEmailScreen() {
     setError(null);
     const trimmed = newEmail.trim();
     if (!trimmed || !trimmed.includes("@")) {
-      setError("Enter a valid email address.");
+      setError(t("Enter a valid email address."));
       return;
     }
     if (trimmed.toLowerCase() === user?.email?.toLowerCase()) {
-      setError("That's already your current email address.");
+      setError(t("That's already your current email address."));
       return;
     }
     if (!password) {
-      setError("Enter your current password to confirm it's really you.");
+      setError(t("Enter your current password to confirm it's really you."));
       return;
     }
 
@@ -60,13 +62,13 @@ export default function ChangeEmailScreen() {
       if (!user?.email) throw new Error("Couldn't verify your account.");
       const passwordOk = await verifyCurrentPassword(user.email, password);
       if (!passwordOk) {
-        setError("That password is incorrect.");
+        setError(t("That password is incorrect."));
         return;
       }
       await changeEmail(trimmed);
       setSent(true);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't start the email change.");
+      setError(caught instanceof Error ? caught.message : t("Couldn't start the email change."));
     } finally {
       setBusy(false);
     }
@@ -75,10 +77,10 @@ export default function ChangeEmailScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Go back">
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel={t("Go back")}>
           <Ionicons name="chevron-back" size={26} color={theme.text} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Change Email</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Change Email")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -90,20 +92,16 @@ export default function ChangeEmailScreen() {
           {sent ? (
             <View style={[styles.sentBox, { backgroundColor: theme.surfaceElevated }]}>
               <Ionicons name="mail-open-outline" size={32} color={theme.accent} />
-              <Text style={[styles.sentTitle, { color: theme.text }]}>Check your inbox</Text>
-              <Text style={[styles.sentBody, { color: theme.textSecondary }]}>
-                We sent confirmation links to both {user?.email} and {newEmail.trim()}. Open both
-                to finish moving your account to the new address.
-              </Text>
-              <Button title="Done" onPress={() => router.back()} />
+              <Text style={[styles.sentTitle, { color: theme.text }]}>{t("Check your inbox")}</Text>
+              <Text style={[styles.sentBody, { color: theme.textSecondary }]}>{t("We sent confirmation links to both {email} and {newEmail}. Open both to finish moving your account to the new address.", { email: user?.email ?? "", newEmail: newEmail.trim() })}</Text>
+              <Button title={t("Done")} onPress={() => router.back()} />
             </View>
           ) : (
             <>
-              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                Current email: {user?.email ?? "—"}
+              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>{t("Current email:")}{" "}{user?.email ?? "—"}
               </Text>
               <TextField
-                label="New email address"
+                label={t("New email address")}
                 value={newEmail}
                 onChangeText={setNewEmail}
                 keyboardType="email-address"
@@ -112,16 +110,16 @@ export default function ChangeEmailScreen() {
                 placeholder="you@example.com"
               />
               <TextField
-                label="Current password"
+                label={t("Current password")}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
                 autoCapitalize="none"
                 autoComplete="current-password"
-                placeholder="Confirm it's you"
+                placeholder={t("Confirm it's you")}
               />
               {error ? <Text style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
-              <Button title="Send confirmation" onPress={handleSubmit} loading={busy} />
+              <Button title={t("Send confirmation")} onPress={handleSubmit} loading={busy} />
             </>
           )}
         </ScrollView>

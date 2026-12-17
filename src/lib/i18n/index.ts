@@ -75,10 +75,24 @@ export function setLanguage(next: Language): void {
   AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
 }
 
+/** Locale for toLocale*String so dates follow the app language. */
+export function dateLocale(): string | undefined {
+  return current === "ru" ? "ru-RU" : undefined;
+}
+
 export function t(en: string, vars?: Record<string, string | number>): string {
   let text = (current === "ru" ? ru[en] : undefined) ?? en;
   if (vars) for (const k of Object.keys(vars)) text = text.split(`{${k}}`).join(String(vars[k]));
   return text;
+}
+
+/** "3 members" / "3 участника": the English one/many pair, or the three Russian forms. */
+export function plural(n: number, one: string, many: string, ruForms: [string, string, string]): string {
+  if (current !== "ru") return `${n} ${n === 1 ? one : many}`;
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const form = m10 === 1 && m100 !== 11 ? ruForms[0] : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? ruForms[1] : ruForms[2];
+  return `${n} ${form}`;
 }
 
 function subscribe(listener: () => void) {

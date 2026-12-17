@@ -17,6 +17,7 @@ import { VoiceMessage } from "./VoiceMessage";
 import { ReactionBurst, ReactionChips } from "./Reactions";
 import type { ReactionSummary } from "../lib/reactions";
 import { radius, spacing } from "../theme";
+import { dateLocale, t, useLanguage } from "../lib/i18n";
 
 type ReplyPreview = { senderName: string; text: string };
 type ForwardAttribution = { senderName: string };
@@ -67,6 +68,7 @@ function MessageBubbleComponent({
   reactions,
   onReact,
 }: MessageBubbleProps) {
+  useLanguage();
   const { theme } = useTheme();
 
   // A little burst when a reaction is ADDED while the bubble is on screen
@@ -109,7 +111,7 @@ function MessageBubbleComponent({
         delayLongPress={350}
         accessibilityRole={onLongPress || message.failed ? "button" : undefined}
         accessibilityLabel={
-          message.failed && onRetrySend ? "Not sent. Tap to send again" : onLongPress ? "Message options" : undefined
+          message.failed && onRetrySend ? t("Not sent. Tap to send again") : onLongPress ? t("Message options") : undefined
         }
         style={[
           styles.bubble,
@@ -125,9 +127,7 @@ function MessageBubbleComponent({
         ) : null}
 
         {forwardedFrom ? (
-          <Text style={[styles.forwardedLabel, { color: textColor }]}>
-            Forwarded from {forwardedFrom.senderName}
-          </Text>
+          <Text style={[styles.forwardedLabel, { color: textColor }]}>{t("Forwarded from {senderName}", { senderName: forwardedFrom.senderName })}</Text>
         ) : null}
 
         {replyPreview ? (
@@ -185,11 +185,9 @@ function MessageBubbleComponent({
             <Pressable
               onPress={() => onRetryDecryption?.(message.id)}
               accessibilityRole="button"
-              accessibilityLabel="Retry decrypting this message"
+              accessibilityLabel={t("Retry decrypting this message")}
             >
-              <Text style={[styles.text, styles.undecryptable, { color: textColor }]}>
-                🔒 Unable to decrypt this message — tap to retry
-              </Text>
+              <Text style={[styles.text, styles.undecryptable, { color: textColor }]}>{t("🔒 Unable to decrypt this message — tap to retry")}</Text>
             </Pressable>
           ) : (
             <Text style={[styles.text, { color: textColor }]}>{message.decryptedBody}</Text>
@@ -211,7 +209,7 @@ function MessageBubbleComponent({
             <Ionicons name="timer-outline" size={12} color={theme.textSecondary} />
           ) : null}
           {message.edited_at ? (
-            <Text style={[styles.editedLabel, { color: theme.textSecondary }]}>edited</Text>
+            <Text style={[styles.editedLabel, { color: theme.textSecondary }]}>{t("edited")}</Text>
           ) : null}
           <Text style={[styles.time, { color: theme.textSecondary }]}>
             {formatTime(message.created_at)}
@@ -219,7 +217,7 @@ function MessageBubbleComponent({
           {isOwn ? <DeliveryState message={message} peerLastReadAt={peerLastReadAt} /> : null}
         </View>
         {isOwn && message.failed && onRetrySend ? (
-          <Text style={[styles.retryLabel, { color: theme.danger }]}>Not sent. Tap to retry.</Text>
+          <Text style={[styles.retryLabel, { color: theme.danger }]}>{t("Not sent. Tap to retry.")}</Text>
         ) : null}
         {reactions && reactions.length && onReact ? (
           <ReactionChips
@@ -289,6 +287,7 @@ function ChatImage({
   conversationId?: string;
   onPress?: () => void;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const { decryptBytesForConversation } = useE2ee();
   const isLocal = path.startsWith("file:") || path.startsWith("content:");
@@ -368,12 +367,10 @@ function ChatImage({
         }}
         style={[styles.media, styles.mediaPlaceholder, { backgroundColor: theme.surfaceElevated }]}
         accessibilityRole="button"
-        accessibilityLabel="Retry loading image"
+        accessibilityLabel={t("Retry loading image")}
       >
         <Ionicons name="image-outline" size={28} color={theme.textSecondary} />
-        <Text style={[styles.mediaError, { color: theme.textSecondary }]}>
-          Image unavailable — tap to retry
-        </Text>
+        <Text style={[styles.mediaError, { color: theme.textSecondary }]}>{t("Image unavailable — tap to retry")}</Text>
       </Pressable>
     );
   }
@@ -433,6 +430,7 @@ function ChatVideo({
   conversationId?: string;
   onPress?: () => void;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const { decryptBytesForConversation } = useE2ee();
   const isLocal = path.startsWith("file:") || path.startsWith("content:");
@@ -487,7 +485,7 @@ function ChatVideo({
     return (
       <View style={[styles.media, styles.mediaPlaceholder, { backgroundColor: theme.surfaceElevated }]}>
         <Ionicons name="videocam-outline" size={28} color={theme.textSecondary} />
-        <Text style={[styles.mediaError, { color: theme.textSecondary }]}>Video unavailable</Text>
+        <Text style={[styles.mediaError, { color: theme.textSecondary }]}>{t("Video unavailable")}</Text>
       </View>
     );
   }
@@ -537,6 +535,7 @@ function DocumentAttachment({
   textColor: string;
   conversationId?: string;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const { decryptBytesForConversation } = useE2ee();
   const [busy, setBusy] = useState(false);
@@ -546,7 +545,7 @@ function DocumentAttachment({
     setBusy(true);
     try {
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert("Not supported", "This device can't open attachments.");
+        Alert.alert(t("Not supported"), t("This device can't open attachments."));
         return;
       }
 
@@ -570,7 +569,7 @@ function DocumentAttachment({
         decryptBytesForConversation(conversationId ?? "", ciphertext, mediaNonce)
       );
       if (!cached) {
-        Alert.alert("Unavailable", "This file could not be downloaded or decrypted.");
+        Alert.alert(t("Unavailable"), t("This file could not be downloaded or decrypted."));
         return;
       }
       new File(cached).copy(target);
@@ -580,7 +579,7 @@ function DocumentAttachment({
         dialogTitle: safeName,
       });
     } catch {
-      Alert.alert("Unavailable", "This file could not be opened.");
+      Alert.alert(t("Unavailable"), t("This file could not be opened."));
     } finally {
       setBusy(false);
     }
@@ -590,7 +589,7 @@ function DocumentAttachment({
     <Pressable
       onPress={open}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${name ?? "document"}`}
+      accessibilityLabel={t("Open {v}", { v: name ?? "document" })}
       style={styles.documentRow}
     >
       {busy ? (
@@ -600,7 +599,7 @@ function DocumentAttachment({
       )}
       <View style={styles.documentText}>
         <Text style={[styles.documentName, { color: textColor }]} numberOfLines={1}>
-          {name ?? "Document"}
+          {name ?? t("Document")}
         </Text>
         <Text style={[styles.documentSize, { color: theme.textSecondary }]}>
           {formatFileSize(sizeBytes)}
@@ -642,7 +641,7 @@ function DeliveryState({
 }
 
 function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 const styles = StyleSheet.create({

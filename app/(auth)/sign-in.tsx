@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 
 import { PRIVACY_URL, TERMS_URL } from "../../src/lib/legal";
 import { validatePassword } from "../../src/lib/password";
-import { isPlausiblePhone } from "../../src/lib/phone";
+import { storedPhone } from "../../src/lib/phone";
 import { checkUsername, quickUsernameProblem, usernameProblemMessage } from "../../src/lib/username";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -171,7 +171,7 @@ export default function SignInScreen() {
     // friend find this account via their phone's contacts (useContactDiscovery)
     // instead of the app exposing an open directory of every user — the
     // previous "browse everyone" contacts tab this replaces.
-    if (isSignUp && !isPlausiblePhone(phone)) {
+    if (isSignUp && !storedPhone(phone)) {
       setError(t("A phone number is required — it's how friends find you."));
       return;
     }

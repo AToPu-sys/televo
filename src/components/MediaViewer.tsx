@@ -17,6 +17,7 @@ import {
 
 import { useE2ee } from "../hooks/useE2ee";
 import { cachedMediaUri } from "../lib/mediaCache";
+import { t, useLanguage } from "../lib/i18n";
 
 export type MediaViewerItem = { id: string; path: string; kind: "image" | "video" };
 
@@ -36,6 +37,7 @@ const DISMISS_DISTANCE = 120;
  * most of this app's media already renders, rather than pulling in a new
  * gesture dependency for it. */
 function MediaViewerInner({ items, initialIndex, conversationId, onClose }: Props) {
+  useLanguage();
   const translateY = useRef(new Animated.Value(0)).current;
   const backdropOpacity = useRef(new Animated.Value(1)).current;
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -117,7 +119,7 @@ function MediaViewerInner({ items, initialIndex, conversationId, onClose }: Prop
       <Pressable
         onPress={close}
         accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessibilityLabel={t("Close")}
         hitSlop={12}
         style={styles.closeButton}
       >

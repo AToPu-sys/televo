@@ -31,9 +31,10 @@ import {
 import { loadDeviceKeys, saveDeviceKeys, vaultKey, withDeviceKeysLock } from "./protocolKeys";
 import { supabase } from "./supabase";
 
-/** Turned on in an app update once enough people run a build that reads 1.0,
- * after the App Store review and the independent audit. */
-export const PROTOCOL_SEND_ENABLED = false;
+/** On since app version 1.2.0. A new Secret Chat starts on 1.0 only when every
+ * device of every other person has said it can read 1.0
+ * (scripts/sql/107_protocol_readers.sql); a chat already on 1.0 stays there. */
+export const PROTOCOL_SEND_ENABLED = true;
 
 const db = supabase as unknown as SupabaseClient;
 const { decodeBase64, encodeBase64, decodeUTF8, encodeUTF8 } = naclUtil;
@@ -217,7 +218,12 @@ export async function everyoneCanReceive(conversationId: string, userId: string)
   const { data: members } = await supabase.from("conversation_participants").select("user_id").eq("conversation_id", conversationId);
   const others = (members ?? []).map((m) => m.user_id).filter((id) => id !== userId);
   if (!others.length) return false;
-  for (const id of others) if ((await directory.deviceIds(id)).length === 0) return false;
+  for (const id of others) {
+    if ((await directory.deviceIds(id)).length === 0) return false;
+    // Every device must also be able to READ 1.0, not just hold keys.
+    const { data: allRead } = await db.rpc("protocol_all_read", { p_target: id });
+    if (allRead !== true) return false;
+  }
   return true;
 }
 

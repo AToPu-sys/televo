@@ -19,6 +19,7 @@ import {
   usernameProblemMessage,
 } from "../src/lib/username";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 /**
  * Editing your own profile. Until this existed there was no way to set an
@@ -26,6 +27,7 @@ import { spacing } from "../src/theme";
  * your display name or bio after signing up.
  */
 export default function EditProfileScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -102,7 +104,7 @@ export default function EditProfileScreen() {
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Photo access needed", "Allow photo access to choose a profile picture.");
+      Alert.alert(t("Photo access needed"), t("Allow photo access to choose a profile picture."));
       return;
     }
 
@@ -124,7 +126,7 @@ export default function EditProfileScreen() {
       if (updateError) throw updateError;
       setAvatarUrl(publicUrl);
     } catch (caught) {
-      Alert.alert("Upload failed", caught instanceof Error ? caught.message : "Please try again.");
+      Alert.alert(t("Upload failed"), caught instanceof Error ? caught.message : t("Please try again."));
     } finally {
       setUploadingAvatar(false);
     }
@@ -132,10 +134,10 @@ export default function EditProfileScreen() {
 
   async function handleRemoveAvatar() {
     if (!user?.id || uploadingAvatar || !avatarUrl) return;
-    Alert.alert("Remove photo?", "Your profile will show your initials instead.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Remove photo?"), t("Your profile will show your initials instead."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Remove",
+        text: t("Remove"),
         style: "destructive",
         onPress: async () => {
           setUploadingAvatar(true);
@@ -147,7 +149,7 @@ export default function EditProfileScreen() {
             if (updateError) throw updateError;
             setAvatarUrl(null);
           } catch (caught) {
-            Alert.alert("Couldn't remove photo", caught instanceof Error ? caught.message : "Please try again.");
+            Alert.alert(t("Couldn't remove photo"), caught instanceof Error ? caught.message : t("Please try again."));
           } finally {
             setUploadingAvatar(false);
           }
@@ -162,7 +164,7 @@ export default function EditProfileScreen() {
 
     const trimmedName = displayName.trim();
     if (trimmedName.length < 1 || trimmedName.length > 50) {
-      setError("Your name must be between 1 and 50 characters.");
+      setError(t("Your name must be between 1 and 50 characters."));
       return;
     }
 
@@ -193,7 +195,7 @@ export default function EditProfileScreen() {
       }
       router.back();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't save your profile.");
+      setError(caught instanceof Error ? caught.message : t("Couldn't save your profile."));
     } finally {
       setSaving(false);
     }
@@ -202,10 +204,10 @@ export default function EditProfileScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("Cancel")} hitSlop={12}>
           <Ionicons name="close" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Edit profile</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Edit profile")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -216,12 +218,12 @@ export default function EditProfileScreen() {
           <Pressable
             onPress={handlePickAvatar}
             accessibilityRole="button"
-            accessibilityLabel="Change profile picture"
+            accessibilityLabel={t("Change profile picture")}
             style={styles.avatarBlock}
           >
             <Avatar name={displayName || "You"} uri={avatarUrl} size={96} />
             <Text style={[styles.avatarAction, { color: theme.accent }]}>
-              {uploadingAvatar ? "Uploading…" : "Change photo"}
+              {uploadingAvatar ? t("Uploading…") : t("Change photo")}
             </Text>
           </Pressable>
 
@@ -229,24 +231,24 @@ export default function EditProfileScreen() {
             <Pressable
               onPress={handleRemoveAvatar}
               accessibilityRole="button"
-              accessibilityLabel="Remove profile picture"
+              accessibilityLabel={t("Remove profile picture")}
               style={styles.removeAvatarButton}
             >
-              <Text style={[styles.removeAvatarText, { color: theme.danger }]}>Remove photo</Text>
+              <Text style={[styles.removeAvatarText, { color: theme.danger }]}>{t("Remove photo")}</Text>
             </Pressable>
           ) : null}
 
           <TextField
-            label="Name"
+            label={t("Name")}
             value={displayName}
             onChangeText={setDisplayName}
-            placeholder="Your name"
+            placeholder={t("Your name")}
             maxLength={50}
             error={error}
           />
 
           <TextField
-            label="Username"
+            label={t("Username")}
             value={username}
             onChangeText={(text) => setUsername(text.replace(/\s/g, ""))}
             placeholder="username"
@@ -256,25 +258,25 @@ export default function EditProfileScreen() {
             error={usernameStatus.kind === "problem" ? usernameStatus.message : null}
             hint={
               usernameStatus.kind === "checking"
-                ? "Checking…"
+                ? t("Checking…")
                 : usernameStatus.kind === "ok"
-                  ? `@${username.trim()} is available.`
-                  : "People can find you by this. 4–24 characters: a–z, 0–9, _ and ."
+                  ? t("@{v} is available.", { v: username.trim() })
+                  : t("People can find you by this. 4–24 characters: a–z, 0–9, _ and .")
             }
           />
 
           <TextField
-            label="Bio"
+            label={t("Bio")}
             value={bio}
             onChangeText={setBio}
-            placeholder="A few words about you"
-            hint="Optional."
+            placeholder={t("A few words about you")}
+            hint={t("Optional.")}
             multiline
             maxLength={200}
           />
 
           <Button
-            title="Save"
+            title={t("Save")}
             onPress={handleSave}
             loading={saving}
             disabled={usernameStatus.kind === "problem" || usernameStatus.kind === "checking"}

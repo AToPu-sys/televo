@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../src/hooks/useTheme";
 import { useToast } from "../../src/hooks/useToast";
 import { supabase } from "../../src/lib/supabase";
+import { t, useLanguage } from "../../src/lib/i18n";
 
 /**
  * Real route for the Universal Link every confirmation/magic-link/reset
@@ -21,6 +22,7 @@ import { supabase } from "../../src/lib/supabase";
  * land on while that happens, instead of racing it.
  */
 export default function AuthConfirmScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { show } = useToast();
@@ -46,7 +48,7 @@ export default function AuthConfirmScreen() {
           setState("error");
           show({
             kind: "error",
-            message: "This link didn't sign you in",
+            message: t("This link didn't sign you in"),
             detail: "It may have expired. Enter the 6-digit code from the same email instead, or request a new one.",
           });
           router.replace("/(auth)/sign-in");
@@ -65,7 +67,7 @@ export default function AuthConfirmScreen() {
       {state === "working" ? (
         <>
           <ActivityIndicator size="large" color={theme.accent} />
-          <Text style={[styles.text, { color: theme.textSecondary }]}>Signing you in…</Text>
+          <Text style={[styles.text, { color: theme.textSecondary }]}>{t("Signing you in…")}</Text>
         </>
       ) : null}
     </SafeAreaView>

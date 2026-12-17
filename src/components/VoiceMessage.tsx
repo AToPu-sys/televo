@@ -8,6 +8,7 @@ import { useCallManager } from "../hooks/useCallManager";
 import { useE2ee } from "../hooks/useE2ee";
 import { cachedMediaUri } from "../lib/mediaCache";
 import { spacing } from "../theme";
+import { t, useLanguage } from "../lib/i18n";
 
 // Only one voice message plays at a time; starting another stops this one.
 let stopActivePlayback: (() => void) | null = null;
@@ -38,6 +39,7 @@ type Props = {
 };
 
 function VoiceMessageInner({ mediaRef, durationMs, waveform, conversationId, color, accent }: Props) {
+  useLanguage();
   const { decryptBytesForConversation } = useE2ee();
   const { state: callState } = useCallManager();
   const callActive = callState.phase !== "idle" && callState.phase !== "ended";
@@ -128,7 +130,7 @@ function VoiceMessageInner({ mediaRef, durationMs, waveform, conversationId, col
       <Pressable
         onPress={() => void toggle()}
         accessibilityRole="button"
-        accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+        accessibilityLabel={playing ? t("Pause voice message") : t("Play voice message")}
         style={[styles.button, { backgroundColor: accent }]}
         hitSlop={6}
       >
@@ -157,7 +159,7 @@ function VoiceMessageInner({ mediaRef, durationMs, waveform, conversationId, col
             );
           })}
         </View>
-        <Text style={[styles.time, { color }]}>{failed ? "Tap to retry" : formatDuration(shown)}</Text>
+        <Text style={[styles.time, { color }]}>{failed ? t("Tap to retry") : formatDuration(shown)}</Text>
       </View>
     </View>
   );

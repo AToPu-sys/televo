@@ -21,8 +21,10 @@ import { useAuth } from "../src/hooks/useAuth";
 import { createGroupChat, useContacts } from "../src/hooks/useContacts";
 import { useTheme } from "../src/hooks/useTheme";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 export default function NewGroupScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
@@ -41,11 +43,11 @@ export default function NewGroupScreen() {
   async function handleCreate() {
     if (!user?.id) return;
     if (title.trim().length < 1) {
-      Alert.alert("Name required", "Give your group a name.");
+      Alert.alert(t("Name required"), t("Give your group a name."));
       return;
     }
     if (selected.length === 0) {
-      Alert.alert("Add members", "Pick at least one person to add.");
+      Alert.alert(t("Add members"), t("Pick at least one person to add."));
       return;
     }
 
@@ -55,8 +57,8 @@ export default function NewGroupScreen() {
       router.replace(`/chat/${conversationId}`);
     } catch (caught) {
       Alert.alert(
-        "Couldn't create group",
-        caught instanceof Error ? caught.message : "Please try again."
+        t("Couldn't create group"),
+        caught instanceof Error ? caught.message : t("Please try again.")
       );
     } finally {
       setCreating(false);
@@ -73,26 +75,25 @@ export default function NewGroupScreen() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Cancel"
+            accessibilityLabel={t("Cancel")}
             hitSlop={12}
           >
             <Ionicons name="close" size={26} color={theme.accent} />
           </Pressable>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>New group</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("New group")}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <View style={styles.form}>
           <TextField
-            label="Group name"
+            label={t("Group name")}
             value={title}
             onChangeText={setTitle}
-            placeholder="Weekend plans"
+            placeholder={t("Weekend plans")}
             maxLength={64}
           />
           <Text style={[styles.count, { color: theme.textSecondary }]}>
-            {selected.length} {selected.length === 1 ? "member" : "members"} selected
-          </Text>
+            {t("Selected: {n}", { n: selected.length })}</Text>
         </View>
 
         {loading ? (
@@ -108,9 +109,7 @@ export default function NewGroupScreen() {
             )}
             ListEmptyComponent={
               <View style={styles.center}>
-                <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                  No other users to add yet.
-                </Text>
+                <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{t("No other users to add yet.")}</Text>
               </View>
             }
             renderItem={({ item }) => {
@@ -150,7 +149,7 @@ export default function NewGroupScreen() {
         )}
 
         <View style={styles.footer}>
-          <Button title="Create group" onPress={handleCreate} loading={creating} />
+          <Button title={t("Create group")} onPress={handleCreate} loading={creating} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

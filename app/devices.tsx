@@ -8,6 +8,7 @@ import { useAuth } from "../src/hooks/useAuth";
 import { useTheme } from "../src/hooks/useTheme";
 import { decodeSessionIdFromAccessToken, supabase } from "../src/lib/supabase";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 type DeviceRow = {
   session_id: string;
@@ -26,12 +27,12 @@ type DeviceRow = {
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return t("{n}m ago", { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("{n}h ago", { n: hours });
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t("{n}d ago", { n: days });
 }
 
 /**
@@ -51,6 +52,7 @@ function relativeTime(iso: string): string {
  * notifications, left the device signed in).
  */
 export default function DevicesScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { user, session } = useAuth();
@@ -76,14 +78,14 @@ export default function DevicesScreen() {
 
   function handleEndSession(sessionId: string, name: string, isActive: boolean) {
     Alert.alert(
-      isActive ? `End session on ${name}?` : `Remove ${name}?`,
+      isActive ? t("End session on {name}?", { name }) : t("Remove {name}?", { name }),
       isActive
-        ? "That device will be signed out immediately and returned to the sign-in screen."
-        : "This device is already signed out — this just removes it from the list.",
+        ? t("That device will be signed out immediately and returned to the sign-in screen.")
+        : t("This device is already signed out — this just removes it from the list."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: isActive ? "End Session" : "Remove",
+          text: isActive ? t("End Session") : t("Remove"),
           style: "destructive",
           onPress: async () => {
             const previous = devices;
@@ -96,7 +98,7 @@ export default function DevicesScreen() {
               : await supabase.rpc("forget_device", { p_session_id: sessionId });
             if (error) {
               setDevices(previous);
-              Alert.alert(isActive ? "Couldn't end session" : "Couldn't remove device", error.message);
+              Alert.alert(isActive ? t("Couldn't end session") : t("Couldn't remove device"), error.message);
             }
           },
         },
@@ -107,10 +109,10 @@ export default function DevicesScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Devices</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Devices")}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -120,18 +122,15 @@ export default function DevicesScreen() {
       <Pressable
         onPress={() => router.push("/scan-qr-login")}
         accessibilityRole="button"
-        accessibilityLabel="Connect a new device"
+        accessibilityLabel={t("Connect a new device")}
         style={[styles.connectButton, { backgroundColor: theme.accent }]}
       >
         <Ionicons name="qr-code-outline" size={20} color="#FFFFFF" />
-        <Text style={styles.connectButtonText}>Connect Device</Text>
+        <Text style={styles.connectButtonText}>{t("Connect Device")}</Text>
       </Pressable>
       ) : null}
 
-      <Text style={[styles.hint, { color: theme.textSecondary }]}>
-        Every device signed in on this account. Ending a session signs that device out
-        immediately.
-      </Text>
+      <Text style={[styles.hint, { color: theme.textSecondary }]}>{t("Every device signed in on this account. Ending a session signs that device out immediately.")}</Text>
 
       {loading ? (
         <ActivityIndicator color={theme.accent} style={styles.loader} />
@@ -143,7 +142,7 @@ export default function DevicesScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="phone-portrait-outline" size={48} color={theme.textSecondary} />
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>No devices registered.</Text>
+              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{t("No devices registered.")}</Text>
             </View>
           }
           contentContainerStyle={devices.length === 0 ? styles.flex : undefined}
@@ -161,11 +160,11 @@ export default function DevicesScreen() {
                     </Text>
                     {isThisDevice ? (
                       <View style={[styles.thisDeviceBadge, { backgroundColor: theme.accent }]}>
-                        <Text style={styles.thisDeviceBadgeText}>This device</Text>
+                        <Text style={styles.thisDeviceBadgeText}>{t("This device")}</Text>
                       </View>
                     ) : item.is_active ? (
                       <View style={[styles.activeBadge, { backgroundColor: theme.online }]}>
-                        <Text style={styles.activeBadgeText}>Active</Text>
+                        <Text style={styles.activeBadgeText}>{t("Active")}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -177,11 +176,11 @@ export default function DevicesScreen() {
                   <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
                     {item.is_active
                       ? item.last_active_at
-                        ? `Active ${relativeTime(item.last_active_at)}`
-                        : "Active now"
+                        ? t("Active {v}", { v: relativeTime(item.last_active_at) })
+                        : t("Active now")
                       : item.last_active_at
-                        ? `Signed out — last active ${relativeTime(item.last_active_at)}`
-                        : "Signed out"}
+                        ? t("Signed out — last active {v}", { v: relativeTime(item.last_active_at) })
+                        : t("Signed out")}
                   </Text>
                   {item.city || item.country ? (
                     <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -193,10 +192,10 @@ export default function DevicesScreen() {
                   <Pressable
                     onPress={() => handleEndSession(item.session_id, title, item.is_active)}
                     accessibilityRole="button"
-                    accessibilityLabel={`End session on ${title}`}
+                    accessibilityLabel={t("End session on {title}", { title })}
                   >
                     <Text style={[styles.removeText, { color: theme.danger }]}>
-                      {item.is_active ? "End Session" : "Remove"}
+                      {item.is_active ? t("End Session") : t("Remove")}
                     </Text>
                   </Pressable>
                 ) : null}

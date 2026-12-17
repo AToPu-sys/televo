@@ -13,6 +13,7 @@ import {
 import { useTheme } from "../hooks/useTheme";
 import { spacing } from "../theme";
 import { FaceIdIcon } from "./FaceIdIcon";
+import { t, useLanguage } from "../lib/i18n";
 
 const IONICON_FALLBACK: Record<BiometricKind, keyof typeof Ionicons.glyphMap> = {
   face: "finger-print", // unreachable — face renders FaceIdIcon below instead
@@ -32,6 +33,7 @@ const KEYPAD_ROWS = [
 /** Full-screen PIN pad shown whenever the app is locked. Modeled on
  * Telegram's Passcode Lock screen. */
 export function PasscodeScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { unlockWithPasscode, unlockWithBiometrics } = useAppLock();
   const [entered, setEntered] = useState("");
@@ -111,11 +113,9 @@ export function PasscodeScreen() {
         <SafeAreaView style={styles.container}>
           <View style={styles.content}>
             <Ionicons name="lock-closed" size={40} color={theme.accent} />
-            <Text style={[styles.title, { color: theme.text }]}>Enter Passcode</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{t("Enter Passcode")}</Text>
             {lockedOut ? (
-              <Text style={[styles.lockoutText, { color: theme.danger }]}>
-                Too many attempts. Try again in {lockoutSecondsLeft}s.
-              </Text>
+              <Text style={[styles.lockoutText, { color: theme.danger }]}>{t("Too many attempts. Try again in {lockoutSecondsLeft}s.", { lockoutSecondsLeft })}</Text>
             ) : null}
 
             <View style={styles.dots}>
@@ -159,7 +159,7 @@ export function PasscodeScreen() {
                   <Pressable
                     onPress={() => void unlockWithBiometrics()}
                     accessibilityRole="button"
-                    accessibilityLabel="Unlock with biometrics"
+                    accessibilityLabel={t("Unlock with biometrics")}
                     style={styles.key}
                   >
                     {biometricKind === "face" ? (
@@ -187,7 +187,7 @@ export function PasscodeScreen() {
                 <Pressable
                   onPress={handleBackspace}
                   accessibilityRole="button"
-                  accessibilityLabel="Backspace"
+                  accessibilityLabel={t("Backspace")}
                   style={({ pressed }) => [
                     styles.key,
                     { backgroundColor: pressed ? theme.surfaceElevated : "transparent" },

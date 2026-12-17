@@ -6,6 +6,7 @@ import type { MessageBannerData } from "../hooks/useMessageNotifications"; // ty
 import { useTheme } from "../hooks/useTheme";
 import { radius, spacing } from "../theme";
 import { Avatar } from "./Avatar";
+import { t, useLanguage } from "../lib/i18n";
 
 const AUTO_DISMISS_MS = 4000;
 
@@ -24,6 +25,7 @@ export function MessageBannerHost({
   onPress: () => void;
   onDismiss: () => void;
 }) {
+  useLanguage();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,7 +51,7 @@ export function MessageBannerHost({
         onPress={onPress}
         style={[styles.banner, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
         accessibilityRole="button"
-        accessibilityLabel={`New message: ${banner.title}`}
+        accessibilityLabel={t("New message: {title}", { title: banner.title })}
       >
         <Avatar name={banner.title} size={40} />
         <View style={styles.body}>

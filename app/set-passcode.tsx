@@ -8,6 +8,7 @@ import { useAppLock } from "../src/hooks/useAppLock";
 import { useTheme } from "../src/hooks/useTheme";
 import { setPasscode } from "../src/lib/passcode";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 const PASSCODE_LENGTH = 4;
 // Standard phone keypad layout: 1-9 in order, then 0 centered on its own row.
@@ -18,6 +19,7 @@ const KEYPAD_ROWS = [
 ];
 
 export default function SetPasscodeScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const router = useRouter();
   const { refreshLockState } = useAppLock();
@@ -68,7 +70,7 @@ export default function SetPasscodeScreen() {
       <Pressable
         onPress={() => router.back()}
         accessibilityRole="button"
-        accessibilityLabel="Cancel"
+        accessibilityLabel={t("Cancel")}
         style={styles.close}
         hitSlop={12}
       >
@@ -78,10 +80,10 @@ export default function SetPasscodeScreen() {
       <View style={styles.content}>
         <Ionicons name="lock-closed" size={40} color={theme.accent} />
         <Text style={[styles.title, { color: theme.text }]}>
-          {stage === "enter" ? "Set Passcode" : "Confirm Passcode"}
+          {stage === "enter" ? t("Set Passcode") : t("Confirm Passcode")}
         </Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-          {error ? "Passcodes didn't match — try again." : "This unlocks Televo on this device."}
+          {error ? t("Passcodes didn't match — try again.") : t("This unlocks Televo on this device.")}
         </Text>
 
         <View style={styles.dots}>
@@ -136,7 +138,7 @@ export default function SetPasscodeScreen() {
             <Pressable
               onPress={handleBackspace}
               accessibilityRole="button"
-              accessibilityLabel="Backspace"
+              accessibilityLabel={t("Backspace")}
               style={({ pressed }) => [
                 styles.key,
                 { backgroundColor: pressed ? theme.surfaceElevated : "transparent" },

@@ -136,6 +136,9 @@ export function syncProtocolKeys(userId: string, identity: { publicKey: string; 
       // Private halves first: a key the server hands out must already exist here.
       await saveDeviceKeys(userId, store);
       await upload(userId, up);
+      // This build reads Televo Protocol 1.0: tell the server, so people can
+      // start 1.0 chats with this device (scripts/sql/107_protocol_readers.sql).
+      await db.rpc("mark_protocol_reader", { p_device: store.deviceId });
     } catch (error) {
       console.warn("[protocolKeys] sync failed, will retry next start:", String(error));
     } finally {

@@ -9,6 +9,7 @@ import { TextField } from "../src/components/TextField";
 import { useAuth } from "../src/hooks/useAuth";
 import { useTheme } from "../src/hooks/useTheme";
 import { spacing } from "../src/theme";
+import { t, useLanguage } from "../src/lib/i18n";
 
 /**
  * Shown after a successful password sign-in when the account has Two-Step
@@ -17,6 +18,7 @@ import { spacing } from "../src/theme";
  * to show behind it until the code is verified. See RootNavigator.
  */
 export default function MfaChallengeScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { verifyMfaCode, signOut } = useAuth();
   const router = useRouter();
@@ -28,7 +30,7 @@ export default function MfaChallengeScreen() {
   async function handleVerify() {
     setError(null);
     if (code.trim().length < 6) {
-      setError("Enter the 6-digit code from your authenticator app.");
+      setError(t("Enter the 6-digit code from your authenticator app."));
       return;
     }
     setBusy(true);
@@ -47,7 +49,7 @@ export default function MfaChallengeScreen() {
       // knows verification just succeeded.
       router.replace("/(tabs)/chats");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "That code didn't work.");
+      setError(caught instanceof Error ? caught.message : t("That code didn't work."));
     } finally {
       setBusy(false);
     }
@@ -61,14 +63,12 @@ export default function MfaChallengeScreen() {
       >
         <View style={styles.content}>
           <Ionicons name="shield-checkmark-outline" size={48} color={theme.accent} />
-          <Text style={[styles.title, { color: theme.text }]}>Two-Step Verification</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Enter the code from your authenticator app.
-          </Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t("Two-Step Verification")}</Text>
+          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>{t("Enter the code from your authenticator app.")}</Text>
 
           <View style={styles.form}>
             <TextField
-              label="6-digit code"
+              label={t("6-digit code")}
               value={code}
               onChangeText={setCode}
               keyboardType="number-pad"
@@ -76,8 +76,8 @@ export default function MfaChallengeScreen() {
               error={error}
               autoFocus
             />
-            <Button title="Verify" onPress={handleVerify} loading={busy} />
-            <Button title="Sign out instead" variant="ghost" onPress={() => void signOut()} />
+            <Button title={t("Verify")} onPress={handleVerify} loading={busy} />
+            <Button title={t("Sign out instead")} variant="ghost" onPress={() => void signOut()} />
           </View>
         </View>
       </KeyboardAvoidingView>

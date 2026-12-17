@@ -49,6 +49,7 @@ import { ActionSheet } from "./ActionSheet";
 import { Avatar } from "./Avatar";
 import { CallButton } from "./CallButton";
 import { CameraOffBackdrop, EncryptedPill, QualityBars, Scrim } from "./CallChrome";
+import { t, useLanguage } from "../lib/i18n";
 
 type CallOverlayProps = {
   state: CallState;
@@ -171,6 +172,7 @@ export function CallOverlay({
   reconnecting = false,
   quality = null,
 }: CallOverlayProps) {
+  useLanguage();
   // Where the sound goes: iPhone, speaker, or a connected headset/AirPods/car.
   const [audioRoutes, setAudioRoutes] = useState(() => getAudioRoutes());
   const [routeSheetOpen, setRouteSheetOpen] = useState(false);
@@ -976,7 +978,7 @@ export function CallOverlay({
               { transform: minimizedCornerDrag.getTranslateTransform() },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Restore call"
+            accessibilityLabel={t("Restore call")}
           />
         ) : null}
 
@@ -1036,7 +1038,7 @@ export function CallOverlay({
               { transform: cornerDrag.getTranslateTransform() },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Swap video, or hold to hide"
+            accessibilityLabel={t("Swap video, or hold to hide")}
           >
             {/* Whichever side is currently in the corner (self, unless
                 swapped) shows its camera-off avatar here instead of the
@@ -1057,7 +1059,7 @@ export function CallOverlay({
             style={[styles.restoreButton, { top: 60 }]}
             onPress={() => setCornerHidden(false)}
             accessibilityRole="button"
-            accessibilityLabel="Show video thumbnail"
+            accessibilityLabel={t("Show video thumbnail")}
           >
             <Text style={styles.restoreButtonText}>▢</Text>
           </Pressable>
@@ -1136,13 +1138,13 @@ export function CallOverlay({
               onLongPress={() => {
                 if (!getDiagnosticsReport) return;
                 const report = getDiagnosticsReport();
-                Alert.alert("Call diagnostics", report, [
-                  { text: "Close", style: "cancel" },
-                  { text: "Share", onPress: () => void Share.share({ message: report }) },
+                Alert.alert(t("Call diagnostics"), report, [
+                  { text: t("Close"), style: "cancel" },
+                  { text: t("Share"), onPress: () => void Share.share({ message: report }) },
                 ]);
               }}
               accessibilityRole="button"
-              accessibilityLabel="Show call diagnostics"
+              accessibilityLabel={t("Show call diagnostics")}
               hitSlop={12}
             >
               <View style={styles.statusRow}>
@@ -1166,7 +1168,7 @@ export function CallOverlay({
           >
             {state.phase === "incoming" ? (
               <View style={styles.incomingRow}>
-                <CallButton icon="close" color={theme.danger} onPress={onDecline} label="Decline" />
+                <CallButton icon="close" color={theme.danger} onPress={onDecline} label={t("Decline")} />
                 <CallButton
                   icon="call"
                   color={theme.online}
@@ -1174,7 +1176,7 @@ export function CallOverlay({
                     setAnswering(true);
                     onAccept();
                   }}
-                  label="Accept"
+                  label={t("Accept")}
                 />
               </View>
             ) : state.phase === "outgoing" || state.phase === "connecting" || state.phase === "active" ? (
@@ -1184,7 +1186,7 @@ export function CallOverlay({
                   color={glass ? (muted ? GLASS_ON : GLASS) : muted ? theme.text : theme.surfaceElevated}
                   iconColor={glass ? (muted ? GLASS_ON_ICON : "#FFFFFF") : muted ? theme.background : theme.text}
                   onPress={onToggleMute}
-                  label={muted ? "Unmute" : "Mute"}
+                  label={muted ? t("Unmute") : t("Mute")}
                   small
                   showLabel
                   labelColor={labelColor}
@@ -1195,7 +1197,7 @@ export function CallOverlay({
                     color={glass ? (cameraOff ? GLASS_ON : GLASS) : theme.surfaceElevated}
                     iconColor={glass ? (cameraOff ? GLASS_ON_ICON : "#FFFFFF") : theme.text}
                     onPress={onToggleCamera}
-                    label={cameraOff ? "Camera on" : "Camera"}
+                    label={cameraOff ? t("Camera on") : t("Camera")}
                     small
                     showLabel
                     labelColor={labelColor}
@@ -1207,7 +1209,7 @@ export function CallOverlay({
                     color={glass ? GLASS : theme.surfaceElevated}
                     iconColor={glass ? "#FFFFFF" : theme.text}
                     onPress={onSwitchCamera}
-                    label="Flip"
+                    label={t("Flip")}
                     small
                     showLabel
                     labelColor={labelColor}
@@ -1232,13 +1234,13 @@ export function CallOverlay({
                     color={glass ? (speakerOn ? GLASS_ON : GLASS) : speakerOn ? theme.accent : theme.surfaceElevated}
                     iconColor={glass ? (speakerOn ? GLASS_ON_ICON : "#FFFFFF") : speakerOn ? "#FFFFFF" : theme.text}
                     onPress={onToggleSpeaker}
-                    label="Speaker"
+                    label={t("Speaker")}
                     small
                     showLabel
                     labelColor={labelColor}
                   />
                 )}
-                <CallButton icon="call" color={END_RED} onPress={onHangup} label="End" rotate small showLabel labelColor={labelColor} />
+                <CallButton icon="call" color={END_RED} onPress={onHangup} label={t("End")} rotate small showLabel labelColor={labelColor} />
               </View>
             ) : null}
           </Animated.View>
@@ -1278,7 +1280,7 @@ export function CallOverlay({
       <ActionSheet
         visible={routeSheetOpen}
         onClose={() => setRouteSheetOpen(false)}
-        title="Audio output"
+        title={t("Audio output")}
         options={audioRoutes.routes.map((route) => ({
           key: route.id,
           label: route.id === audioRoutes.current ? `${routeLabel(route)}  ✓` : routeLabel(route),
@@ -1335,17 +1337,18 @@ function MinimizedCallWidget({
   onPress: () => void;
   theme: ReturnType<typeof useTheme>["theme"];
 }) {
+  useLanguage();
   return (
     <Pressable
       style={[styles.minimizedBar, { backgroundColor: theme.online }]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Return to call with ${peerName}`}
+      accessibilityLabel={t("Return to call with {peerName}", { peerName })}
     >
       <Text style={styles.minimizedBarText} numberOfLines={1}>
         {peerName} · {statusText}
       </Text>
-      <Text style={styles.minimizedBarHint}>Tap to return</Text>
+      <Text style={styles.minimizedBarHint}>{t("Tap to return")}</Text>
     </Pressable>
   );
 }

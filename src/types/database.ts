@@ -552,6 +552,7 @@ export type Database = {
           conversation_id: string
           deleted_at: string | null
           is_admin: boolean
+          pinned_at: string | null
           joined_at: string
           last_read_at: string
           user_id: string
@@ -560,6 +561,7 @@ export type Database = {
           conversation_id: string
           deleted_at?: string | null
           is_admin?: boolean
+          pinned_at?: string | null
           joined_at?: string
           last_read_at?: string
           user_id: string
@@ -568,6 +570,7 @@ export type Database = {
           conversation_id?: string
           deleted_at?: string | null
           is_admin?: boolean
+          pinned_at?: string | null
           joined_at?: string
           last_read_at?: string
           user_id?: string
@@ -584,6 +587,7 @@ export type Database = {
       }
       conversations: {
         Row: {
+          is_saved: boolean
           avatar_url: string | null
           created_at: string
           created_by: string
@@ -596,6 +600,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          is_saved?: boolean
           avatar_url?: string | null
           created_at?: string
           created_by: string
@@ -608,6 +613,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          is_saved?: boolean
           avatar_url?: string | null
           created_at?: string
           created_by?: string
@@ -1314,6 +1320,48 @@ export type Database = {
       }
     }
     Functions: {
+      my_phone_verification: {
+        Args: Record<PropertyKey, never>
+        Returns: { available: boolean; verified: boolean }[]
+      }
+      start_phone_verification: {
+        Args: Record<PropertyKey, never>
+        Returns: { code: string; address: string }[]
+      }
+      finish_phone_verification: { Args: { p_code: string }; Returns: string }
+      mark_protocol_reader: { Args: { p_device: number }; Returns: undefined }
+      protocol_all_read: { Args: { p_target: string }; Returns: boolean }
+      create_group_invite: { Args: { p_conversation: string }; Returns: string }
+      revoke_group_invite: { Args: { p_conversation: string }; Returns: undefined }
+      preview_group_invite: {
+        Args: { p_code: string }
+        Returns: {
+          conversation_id: string
+          title: string | null
+          avatar_url: string | null
+          member_count: number
+          is_member: boolean
+        }[]
+      }
+      join_group_by_code: { Args: { p_code: string }; Returns: string }
+      search_messages: {
+        Args: { p_query: string; p_conversation?: string | null; p_limit?: number }
+        Returns: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          body: string
+          created_at: string
+        }[]
+      }
+      get_saved_chat: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      set_chat_pinned: {
+        Args: { p_conversation: string; p_pinned: boolean }
+        Returns: undefined
+      }
       add_group_members: {
         Args: { p_conversation: string; p_user_ids: string[] }
         Returns: number

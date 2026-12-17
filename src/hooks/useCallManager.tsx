@@ -35,6 +35,7 @@ import { useAuth } from "./useAuth";
 import { useCall } from "./useCall";
 import { useE2ee } from "./useE2ee";
 import { useIncomingCalls } from "./useIncomingCalls";
+import { t, useLanguage } from "../lib/i18n";
 
 type CallKind = Database["public"]["Enums"]["call_kind"];
 type CallRow = Database["public"]["Tables"]["calls"]["Row"];
@@ -70,6 +71,7 @@ type CallManagerValue = ReturnType<typeof useCall> & {
 const CallManagerContext = createContext<CallManagerValue | undefined>(undefined);
 
 export function CallManagerProvider({ children }: { children: ReactNode }) {
+  useLanguage();
   const { user } = useAuth();
   const { ready: e2eeReady } = useE2ee();
   const [peer, setPeer] = useState<PeerInfo | null>(null);
@@ -383,8 +385,8 @@ export function CallManagerProvider({ children }: { children: ReactNode }) {
       // microphone and appears to hang.
       if (!callsSupported()) {
         Alert.alert(
-          "Calls need the full app",
-          "Voice and video calls use a native module that Expo Go can't load. Install the development build to make calls."
+          t("Calls need the full app"),
+          t("Voice and video calls use a native module that Expo Go can't load. Install the development build to make calls.")
         );
         return;
       }
@@ -394,7 +396,7 @@ export function CallManagerProvider({ children }: { children: ReactNode }) {
       // pendingOfferRef, etc. unconditionally) — the in-progress call went
       // silently dead for both sides while this device dialed a second one.
       if (call.state.phase !== "idle" && call.state.phase !== "ended") {
-        Alert.alert("Call in progress", "End the current call before starting a new one.");
+        Alert.alert(t("Call in progress"), t("End the current call before starting a new one."));
         return;
       }
       // The boolean is checked, not discarded. waitForE2ee gives up after
@@ -405,8 +407,8 @@ export function CallManagerProvider({ children }: { children: ReactNode }) {
       // better than a silent dead call.
       if (!(await waitForE2ee())) {
         Alert.alert(
-          "Encryption isn't ready",
-          "Televo is still unlocking this device's encryption keys. Try the call again in a moment."
+          t("Encryption isn't ready"),
+          t("Televo is still unlocking this device's encryption keys. Try the call again in a moment.")
         );
         return;
       }
@@ -729,6 +731,18 @@ export function CallManagerProvider({ children }: { children: ReactNode }) {
   // synchronous block, which React batches into a single render.
   const reportedAnsweredIdRef = useRef<string | null>(null);
 
+  // A finished call that lasted is a good moment to ask for a rating.
+  const talkingSinceRef = useRef<number | null>(null);
+  useEffect(() => {
+    const { phase } = call.state;
+    if (phase === "active") {
+      talkingSinceRef.current ??= Date.now();
+    } else if ((phase === "ended" || phase === "idle") && talkingSinceRef.current) {
+      noteFinishedCall((Date.now() - talkingSinceRef.current) / 1000);
+      talkingSinceRef.current = null;
+    }
+  }, [call.state]);
+
   useEffect(() => {
     const { state } = call;
 
@@ -930,3 +944,4 @@ export function useCallManager() {
   }
   return context;
 }
+import { noteFinishedCall } from "../lib/rating";

@@ -9,8 +9,10 @@ import { useCallLog, type CallLogEntry } from "../../src/hooks/useCallLog";
 import { useCallManager } from "../../src/hooks/useCallManager";
 import { useTheme } from "../../src/hooks/useTheme";
 import { spacing } from "../../src/theme";
+import { dateLocale, t, useLanguage } from "../../src/lib/i18n";
 
 export default function CallsScreen() {
+  useLanguage();
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
@@ -25,7 +27,7 @@ export default function CallsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Calls</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{t("Calls")}</Text>
       </View>
 
       {loading ? (
@@ -42,17 +44,15 @@ export default function CallsScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="call-outline" size={56} color={theme.textSecondary} />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No calls yet</Text>
-              <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-                Voice and video calls you make or receive show up here.
-              </Text>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>{t("No calls yet")}</Text>
+              <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>{t("Voice and video calls you make or receive show up here.")}</Text>
             </View>
           }
           renderItem={({ item }) => (
             <Pressable
               onPress={() => (item.conversationId ? router.push(`/chat/${item.conversationId}`) : undefined)}
               accessibilityRole="button"
-              accessibilityLabel={`Chat with ${item.peerName}`}
+              accessibilityLabel={t("Chat with {peerName}", { peerName: item.peerName })}
               style={({ pressed }) => [
                 styles.row,
                 { backgroundColor: pressed ? theme.surfaceElevated : "transparent" },
@@ -67,7 +67,7 @@ export default function CallsScreen() {
               )}
               <View style={styles.rowBody}>
                 <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                  {item.group ? (item.kind === "video" ? "Group video call" : "Group call") : item.peerName}
+                  {item.group ? (item.kind === "video" ? t("Group video call") : t("Group call")) : item.peerName}
                 </Text>
                 <View style={styles.rowMeta}>
                   <Ionicons
@@ -93,7 +93,7 @@ export default function CallsScreen() {
               <Pressable
                 onPress={() => handleCallBack(item)}
                 accessibilityRole="button"
-                accessibilityLabel={`Call ${item.peerName} back`}
+                accessibilityLabel={t("Call {peerName} back", { peerName: item.peerName })}
                 hitSlop={10}
               >
                 <Ionicons
@@ -132,9 +132,9 @@ function formatTimestamp(iso: string) {
   const now = new Date();
   const sameDay = date.toDateString() === now.toDateString();
   if (sameDay) {
-    return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
   }
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" });
 }
 
 const styles = StyleSheet.create({

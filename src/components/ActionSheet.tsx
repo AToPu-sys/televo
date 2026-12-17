@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTheme } from "../hooks/useTheme";
 import { radius, spacing } from "../theme";
+import { t, useLanguage } from "../lib/i18n";
 
 export type ActionSheetOption = {
   key: string;
@@ -40,6 +41,7 @@ type ActionSheetProps = {
  * can't be restyled.
  */
 export function ActionSheet({ visible, onClose, title, options, header }: ActionSheetProps) {
+  useLanguage();
   const { theme } = useTheme();
   const translateY = useRef(new Animated.Value(300)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -75,7 +77,7 @@ export function ActionSheet({ visible, onClose, title, options, header }: Action
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
       <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessibilityLabel={t("Close")} />
       </Animated.View>
 
       <Animated.View
@@ -126,13 +128,13 @@ export function ActionSheet({ visible, onClose, title, options, header }: Action
           <Pressable
             onPress={handleClose}
             accessibilityRole="button"
-            accessibilityLabel="Cancel"
+            accessibilityLabel={t("Cancel")}
             style={({ pressed }) => [
               styles.cancelRow,
               { backgroundColor: pressed ? theme.background : theme.surfaceElevated },
             ]}
           >
-            <Text style={[styles.cancelLabel, { color: theme.accent }]}>Cancel</Text>
+            <Text style={[styles.cancelLabel, { color: theme.accent }]}>{t("Cancel")}</Text>
           </Pressable>
         </SafeAreaView>
       </Animated.View>
