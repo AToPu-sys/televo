@@ -23,6 +23,7 @@ import { useReactions } from "../../src/hooks/useReactions";
 import { summarize } from "../../src/lib/reactions";
 import { canTranslate, translateText } from "../../src/lib/translate";
 import { Avatar } from "../../src/components/Avatar";
+import { ChatSearch } from "../../src/components/ChatSearch";
 import { MediaViewer, type MediaViewerItem } from "../../src/components/MediaViewer";
 import { MessageBubble } from "../../src/components/MessageBubble";
 import { useAuth } from "../../src/hooks/useAuth";
@@ -291,6 +292,23 @@ export default function ConversationScreen() {
     };
   }, [id, user?.id]);
   const rows = useMemo(() => dateSeparatedRows(messages, calls), [messages, calls]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // A message picked in search may be older than what is loaded: page back
+  // until it appears, then scroll to it.
+  const listRef = useRef<FlatList<ChatRow>>(null);
+  const [jumpTo, setJumpTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jumpTo) return;
+    const index = rows.findIndex((row) => row.type === "message" && row.message.id === jumpTo);
+    if (index >= 0) {
+      setJumpTo(null);
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+    } else if (hasMore) {
+      void loadOlder();
+    } else {
+      setJumpTo(null);
+    }
+  }, [jumpTo, rows, hasMore, loadOlder]);
   // The inline separators in `rows` mark day boundaries in the scrollback,
   // but on a chat spanning only one day (the common case) that leaves
   // exactly one separator, sitting above the very oldest message — nothing
@@ -755,6 +773,11 @@ export default function ConversationScreen() {
 
   function buildHeaderSheetOptions(): ActionSheetOption[] {
     const options: ActionSheetOption[] = [];
+
+    // Secret Chats cannot be searched: the server cannot read them.
+    if (isEncrypted === false) {
+      options.push({ key: "search", label: t("Search in chat"), icon: "search-outline", onPress: () => setSearchOpen(true) });
+    }
 
     if (isEncrypted && conversation?.otherUserId) {
       options.push({
@@ -1301,6 +1324,12 @@ export default function ConversationScreen() {
               </View>
             ) : null}
             <FlatList
+            ref={listRef}
+            // Rows have no fixed height: get close, then settle on the row.
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+              setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }), 250);
+            }}
             // Newest-first data rendered bottom-up, so new messages appear at
             // the bottom without manual scrolling.
             inverted
@@ -1649,6 +1678,17 @@ export default function ConversationScreen() {
           },
         ]}
       />
+
+      {searchOpen && id ? (
+        <ChatSearch
+          conversationId={id}
+          onClose={() => setSearchOpen(false)}
+          onPick={(messageId) => {
+            setSearchOpen(false);
+            setJumpTo(messageId);
+          }}
+        />
+      ) : null}
 
       <ActionSheet
         visible={headerSheetOpen}

@@ -604,6 +604,8 @@ export const ru: Record<string, string> = {
   "Check the code": "Проверить код",
   "Send the message again": "Отправить сообщение ещё раз",
   "We'll reply to your iMessage with a code. Type it here.": "Мы ответим на ваше iMessage кодом. Введите его здесь.",
+  "Search in chat": "Поиск в чате",
+  "Type at least 2 letters": "Введите хотя бы 2 буквы",
   "Confirm my number": "Подтвердить номер",
   "Waiting for your message\u2026": "Ждём ваше сообщение…",
   "Sends one iMessage with a code. Send it from your phone number, not an email address.": "Отправится одно сообщение iMessage с кодом. Отправляйте с номера телефона, а не с почты.",

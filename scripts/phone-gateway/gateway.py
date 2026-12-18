@@ -9,6 +9,7 @@ Access for the app that runs it (Terminal) and permission to control Messages.
 import json
 import os
 import re
+import fcntl
 import sqlite3
 import subprocess
 import sys
@@ -75,14 +76,27 @@ def load_seen():
         return 0
 
 
+def single_instance():
+    """Only one gateway at a time, or every code would be answered twice."""
+    lock = open(os.path.expanduser("~/.config/televo-gateway/lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("Another gateway is already running.")
+    return lock
+
+
 def main():
+    lock = single_instance()  # noqa: F841 (held until the process ends)
+    # Keep the Mac awake for as long as this runs.
+    subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
     cfg = config()
     try:
         db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
         db.execute("select 1 from message limit 1")
-    except sqlite3.Error:
-        sys.exit("No access to Messages. System Settings → Privacy & Security → "
-                 "Full Disk Access → turn on Terminal, then run again.")
+    except sqlite3.Error as error:
+        sys.exit(f"No access to Messages ({error}). System Settings → Privacy & Security → "
+                 "Full Disk Access → turn on the app that runs this, then run again.")
     # Ask for the permission to send replies now, not on the first code.
     try:
         subprocess.run(["osascript", "-e", 'tell application "Messages" to count of accounts'],
