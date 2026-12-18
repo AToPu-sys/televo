@@ -22,4 +22,4 @@ export const PRIVACY_URL = "https://gettelevo.space/privacy";
  * audio) already have an answer there, so this saves a round trip through
  * email for the common case while still linking to it at the bottom. */
 export const SUPPORT_URL = "https://gettelevo.space/support";
-export const SUPPORT_EMAIL = "ssirojov@gmail.com";
+export const SUPPORT_EMAIL = "hello@gettelevo.space";

@@ -70,4 +70,4 @@ terms.
 
 ## 9. Contact
 
-Questions, reports, or legal notices: **ssirojov@gmail.com**
+Questions, reports, or legal notices: **hello@gettelevo.space**

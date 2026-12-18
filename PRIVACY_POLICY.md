@@ -78,7 +78,7 @@ data from them.
 ## Contact
 
 Questions, privacy requests, or content reports:
-**ssirojov@gmail.com**
+**hello@gettelevo.space**
 
 We respond to privacy requests within 30 days and review content reports
 within 24 hours.
